@@ -34,6 +34,8 @@ For a [compiler trial](../workflows/04-scene-compiler.md), record the inputs tha
 - **Capture** — [required views, origin, axis anchors, known length, independent check length and tolerance]
 - **Layout** — [plan dimensions, units, kit version, allowed modules and material tags]
 - **Critical geometry** — [openings, traversal path, surfaces allowed to remain unknown]
+- **Appearance** — [captured or relightable, material sources, fixed or moving lights, optional bake dependencies]
+- **Doorway fixture** — [opening center, travel direction, test cameras and which surfaces reflect the doorway]
 - **Build boundary** — [pinned tools, local asset roots, offline test device, empty-cache run ID]
 
 ## Reproduction

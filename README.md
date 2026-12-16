@@ -14,9 +14,15 @@ The goal is to turn a new collection of images into a textured model, a collisio
 | Reference photos of different places, a dimensioned plan and a local parts library | **Layout** | An authored environment assembled from the plan. Tagged images provide materials or help select prepared assets. |
 | A single picture or an unrelated mood board alone | **Insufficient input** | Request more viewpoints or a layout. These images leave distances, hidden surfaces and room connections ambiguous. |
 
+## What existing tools already solve
+
+If the goal is a textured model from overlapping photos, start with an existing photogrammetry tool. [Meshroom](https://meshroom-manual.readthedocs.io/en/latest/command-line/batch.html) can process a folder of photos end to end. [COLMAP](https://colmap.github.io/cli.html) exposes reconstruction, simplification and texturing as separate commands. The proposed capture path uses COLMAP so we can explicitly select [classical feature extraction and matching](https://colmap.github.io/features.html).
+
+The extra work starts at a doorway. A hole in a reconstructed wall might be a passage, a mirror or a patch that the cameras missed. The compiler needs evidence to decide where to put collision geometry. It also needs to preserve the opening when simplifying the wall and keep the next room visible as the camera crosses it. The [walkthrough tests](examples/afterlight.md) show how to check that last step.
+
 ## First milestone
 
-Reconstruct one room with opaque, textured surfaces with a doorway. Keep the raw reconstruction, fit a simpler floor, and compare both from the same cameras. Check that the doorway stays open, a second measured span still agrees, and the simplified scene costs less to render. Then run a **different room** with network access disabled, no trained model weights and the same executable. That second build tests whether the workflow generalizes.
+Reconstruct one room with textured, opaque walls and an open doorway. Keep the raw reconstruction, fit a simpler floor, and compare both from the same cameras. Check that the doorway stays open, a second measured span still agrees, and the simplified scene costs less to render. Then run a **different room** with outbound traffic blocked, no trained model weights and the same executable. That second build tests whether the workflow generalizes.
 
 Record each trial with the [brief](templates/brief.md) and [review record](templates/review.md). Keep inputs, outputs and captures under `runs/`, which Git ignores. The [compiler guide](workflows/04-scene-compiler.md#acceptance-tests) defines what to measure and when to reject a build.
 
@@ -36,4 +42,4 @@ Use meters throughout. Check a one-meter reference cube after import to catch sc
 
 ## Background
 
-The [Afterlight build notes](https://developers.openai.com/blog/building-afterlight-with-astra) and [Hacker News discussion](https://news.ycombinator.com/item?id=50899965) motivated the focus on wasted geometry, moving viewpoints and regression tests. The proposed compiler adds classical photogrammetry and a shared scene description. All sample budgets and acceptance thresholds are starting points for experiments.
+The [Afterlight build notes](https://developers.openai.com/blog/building-afterlight-with-astra) and [Hacker News discussion](https://news.ycombinator.com/item?id=50899965) motivated the focus on wasted geometry, moving viewpoints and regression tests. Thomas Ricouard used a generated concept image to guide Astra as it modeled the pool in code. Its rendering and testing techniques apply once we have geometry. Our capture path obtains that geometry from multiple observations. All sample budgets and acceptance thresholds are starting points for experiments.

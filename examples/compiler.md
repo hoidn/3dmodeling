@@ -12,6 +12,7 @@ Save a manifest alongside a photo directory and a file of reference marks. The p
 {
   "version": 1,
   "mode": "capture",
+  "appearance": "captured",
   "images": "photos/",
   "required_views": ["entrance.jpg", "interior.jpg", "reverse.jpg"],
   "marks": "marks.json",
@@ -28,12 +29,13 @@ The three required photos identify views that must register within the same reco
 
 ## Layout manifest
 
-Use `layout` when reference images come from different places. The layout supplies the geometry and placement. The image below provides a material for a named slot. A production implementation would validate the slot name and texture scale against the kit.
+Use `layout` when reference images come from different places. The layout supplies the geometry and placement. The slate image supplies base color for the floor slot. Use a source without directional shadows or highlights. A production implementation would validate the slot name and texture scale against the kit.
 
 ```json
 {
   "version": 1,
   "mode": "layout",
+  "appearance": "relightable",
   "kit": "kits/conservatory-v1/",
   "seed": 17,
   "materials": {
@@ -52,7 +54,7 @@ Use `layout` when reference images come from different places. The layout suppli
 }
 ```
 
-The first anchor is at the origin. The others sit 3 m and 6 m along positive Z. Three 3 m bays span 9 m. If `bay-v1` is missing, the build should name the unresolved ID in its report and leave the last successful build untouched.
+For this test, the `bay-v1` kit spans 6 m along X and 3 m along Z, with a centered doorway at each join. The first anchor is at the origin. The others sit 3 m and 6 m along positive Z. Three 3 m bays span 9 m. If `bay-v1` is missing, the build should name the unresolved ID in its report and leave the last successful build untouched.
 
 ## Shared scene description
 
@@ -63,6 +65,7 @@ The compiler writes `scene.json` in meters with right-handed, Y-up coordinates. 
   "version": 1,
   "units": "m",
   "up": "Y",
+  "appearance": "captured",
   "nodes": [
     {
       "id": "hall-floor",
@@ -82,6 +85,8 @@ The compiler writes `scene.json` in meters with right-handed, Y-up coordinates. 
   "unknown_regions": ["behind-fixed-cabinet"]
 }
 ```
+
+The scene inherits the capture manifest’s `appearance`. Replacing the floor geometry preserves its photographed lighting. The layout example uses `relightable` materials, so the viewer can compute the response to a different light. See the [material and lighting checks](afterlight.md#choose-what-can-be-lit).
 
 Here the rectangle starts at its minimum X and Z corner and has an upward normal. Layout mode would instead emit three `kit` nodes sharing one geometry reference, with the three distinct placements calculated above. Both modes use the same mesh exporter, collision checks and viewer.
 

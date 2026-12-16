@@ -23,7 +23,7 @@ Record one baseline and one candidate per comparison. Use **pending** for a miss
 | Motion error or clearance, mm | | | | |
 | Wall time and service credits | | | | |
 
-**Counts.** Reimport the exported file into a clean scene. Count triangles after triangulation, once per unique mesh for stored geometry. Report instance counts separately. For a rendered frame, include visible instances and extra passes. In Three.js, read `renderer.info.render.calls` and `renderer.info.render.triangles`. If one frame uses several render calls, set `renderer.info.autoReset = false` and call `renderer.info.reset()` once at the beginning of the frame. See the [renderer reference](https://threejs.org/docs/pages/WebGLRenderer.html).
+**Counts.** Reimport the exported file into a clean scene. Count triangles after triangulation, once per unique mesh for stored geometry. Report instance counts separately. For a rendered frame, include visible instances and every pass. Record full-frame totals. Where pass boundaries are available, also log counter differences for the main view, shadows and reflections. Mark any unavailable split as pending. In Three.js, read `renderer.info.render.calls` and `renderer.info.render.triangles`. If one frame uses several render calls, set `renderer.info.autoReset = false` and call `renderer.info.reset()` once at the beginning of the frame. See the [renderer reference](https://threejs.org/docs/pages/WebGLRenderer.html).
 
 **Timing.** Use the same path and settings on the target device. Warm up once, then measure three runs without screenshot capture. Record intervals between consecutive animation frame timestamps. For each run, sort the intervals and use the value at one-based rank `ceil(0.95 × sample count)` for p95. Report the median of the three run medians and the worst run p95. These intervals include display scheduling. Use a GPU profiler to isolate GPU time. Record the display refresh limit if it caps the result.
 
@@ -50,9 +50,11 @@ Use this section for [workflow 04](../workflows/04-scene-compiler.md). Link each
 | Input integrity | Registered views by component, or resolved layout IDs and dimensions | |
 | Scale and alignment | Independent reference, measured span, error and axis check | |
 | Structural changes | Matched before/after views, open doorways and collision walk | |
+| Appearance | Material source, locked exposure, actual buffer dimensions, sun toggle and optional bake invalidation | |
+| [Doorway visibility](../examples/afterlight.md#reproduce-a-doorway-blink) | Forward and reverse frame pairs, control and crossing differences, reflected view and diagnosis | |
 | Coverage | List of unobserved areas, retained scan patches and rejected substitutions | |
 | Repeat build | Same input, clean build, tool versions and differences within tolerance | |
-| New environment | Second input, unchanged executable, empty cache and no network or model access | |
+| New environment | Second input, unchanged executable, empty scene cache, outbound traffic blocked and no trained models | |
 | Failure case | Invalid input, diagnostic and last good output preserved | |
 
 ## Decision

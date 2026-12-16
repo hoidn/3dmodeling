@@ -22,16 +22,18 @@ Record the GPU, browser, drawing buffer size and device pixel ratio. Keep the ca
 
 | Experiment | Change only this | Reject the change if |
 | --- | --- | --- |
-| Floor and panel seams | Compare shallow modeled joints with a material mask and normal map | The near view loses a visible edge or shows sliding highlights |
+| Floor and panel seams | Compare shallow modeled joints with a material mask and normal map | The near view loses a visible edge or the grout moves against the floor |
 | Repeated ribs | Share geometry and material with `InstancedMesh`, grouped by adjacent bays | The reverse view drops ribs or hidden sections become expensive to draw |
 | Rust and staining | Use masks below fittings and drip paths beneath vents | A recognizable stain repeats down the whole aisle |
 | Reflections | Compare a live reflection on wet patches with a cheaper approximation away from the path | The frame flickers or the reflection breaks while walking |
 
 Keep real thickness around openings, broken glass edges visible in silhouette and the handrail. Instancing can cut draw calls even when the same number of triangles are drawn. Split batches spatially if an entire wing stays visible to the renderer because one rib is in view.
 
+For small debris, compare a close view underfoot with the view across the aisle. Cull fragments that project below the chosen pixel threshold. Let only the larger pieces cast individual shadows. Walk through the transition and check that hidden batches stop submitting triangles. Repeat with reflections on, since they may show a bay outside the main view.
+
 ## Verify the result
 
-Use [Playwright screenshots](https://playwright.dev/docs/screenshots) at the saved cameras. For doorway flicker, step just across the threshold and back with the camera direction fixed. Compare frames and check for coplanar faces, visibility changes and reflection jumps. Save the failing pose and repeat it after each fix.
+Use [Playwright screenshots](https://playwright.dev/docs/screenshots) at the saved cameras. Run the [Afterlight doorway test](../examples/afterlight.md#reproduce-a-doorway-blink) from both sides. It compares equal camera movements across and beside a boundary. Save the failing pose and difference image. Recheck reflections from the mirrored camera as well as the player’s view.
 
 As a trial goal, try six bays at 1,920 × 1,080 with a 95th-percentile frame interval under 20 ms on your chosen device. Use one warm-up pass and three measured walks. Compare the worst p95 of the three runs to the target. Capture screenshots in a separate run. If the target is missed, toggle shadows, glass and reflections individually before simplifying more geometry. Log the tradeoffs in the review record.
 
@@ -41,6 +43,8 @@ As a trial goal, try six bays at 1,920 × 1,080 with a 95th-percentile frame int
 Read workflows/01-procedural.md and my completed brief. Build the
 conservatory locally in Three.js. Show one gray bay first and save
 three test cameras. Check joins in three bays, then benchmark six.
+Replay the doorway test in both directions with fixed exposure.
+Include shadow and reflection passes in frame totals.
 Keep a baseline. Try at most two changes, one at a time. Compare
 the same walk, screenshots, draw calls and frame times before and
 after each change. Revert visible regressions. Return the local
