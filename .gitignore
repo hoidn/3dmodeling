@@ -1,0 +1,7 @@
+# Local reference images, working models, exports and review captures
+/runs/
+
+# Per-machine credentials and local environment overrides
+.env
+.env.*
+!.env.example
