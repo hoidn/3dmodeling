@@ -4,6 +4,8 @@
 
 Use this route for repeated architecture and a moving camera. Build the first bay in plain gray. Walk under its arch, look back, and approach the wet tile floor closely enough to see individual grout lines. That short route becomes the test for every proposed shortcut.
 
+**Compiler handoff.** Save the bay generator, material definitions and camera route as versioned files. Give the [scene compiler](04-scene-compiler.md) a callable generator with dimensions and a seed. New builds can reuse it with no Codex session.
+
 ## Prepare the viewer
 
 Use a browser with WebGL 2, a local Node.js project, Three.js and Playwright with Chromium. Start in a fresh local folder under `runs/` or an existing viewer project. In a fresh project, ask Codex to set up a minimal Vite page, install the dependencies and keep the lockfile. Run the dev server on loopback. Check that Playwright can load the page, capture a frame and report a rendering error if WebGL is unavailable. This route needs no modeling MCP.

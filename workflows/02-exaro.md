@@ -4,6 +4,8 @@
 
 Build one cast-iron roof vent for an aging botanical conservatory. A hand crank turns the hinge shaft and lifts a glazed sash. Duplicate the unit across the roof only after the first copy opens cleanly. A convincing still can hide a bad pivot.
 
+**Compiler handoff.** Add the approved GLB, its opening dimensions and hinge metadata to a local kit. The [scene compiler](04-scene-compiler.md) can place it at an explicit matching opening and replay the animation without calling Exaro. A missing or mismatched asset should produce a diagnostic.
+
 ## What’s documented
 
 In the [Hacker News discussion](https://news.ycombinator.com/item?id=50899945), one commenter reported using Astra with Exaro to model a horse. They gave no mesh counts, wireframes or exact Astra version. [Exaro’s documentation](https://www.exarostudio.com/docs/model) describes a Blender MCP server for building, inspecting and exporting models, with checks for floating parts, overlaps, clearance and z-fighting. The following GPT-6.3 Astra exercise is a proposed test. All asset dimensions, budgets and tolerances are suggested targets.

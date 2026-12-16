@@ -41,6 +41,20 @@ Record one baseline and one candidate per comparison. Use **pending** for a miss
 | Closest approach | | | |
 | Reverse, underside or moving joint | | | |
 
+## Compiler acceptance
+
+Use this section for [workflow 04](../workflows/04-scene-compiler.md). Link each result to the build report or captures under the local run folder.
+
+| Check | Evidence | Pass, fail or pending |
+| --- | --- | --- |
+| Input integrity | Registered views by component, or resolved layout IDs and dimensions | |
+| Scale and alignment | Independent reference, measured span, error and axis check | |
+| Structural changes | Matched before/after views, open doorways and collision walk | |
+| Coverage | List of unobserved areas, retained scan patches and rejected substitutions | |
+| Repeat build | Same input, clean build, tool versions and differences within tolerance | |
+| New environment | Second input, unchanged executable, empty cache and no network or model access | |
+| Failure case | Invalid input, diagnostic and last good output preserved | |
+
 ## Decision
 
 **Keep / revise / revert** — [select one and cite the decisive measurement or image]

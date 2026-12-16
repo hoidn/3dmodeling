@@ -4,6 +4,8 @@
 
 An aging botanical conservatory needs an ornate stone fern on each gatepost. From the path, visitors should see daylight through the curled tip. Up close, they should see the veins and weathering. **Keep the curl and gaps in the mesh. Bake the shallow carving into surface maps.**
 
+**Compiler handoff.** TRELLIS.2 performs neural inference even when run locally. Keep this exercise in asset preparation. The [scene compiler](04-scene-compiler.md) can reuse the approved meshes and maps, or apply conventional simplification and baking to a new scan. It never needs to generate another fern.
+
 ## What’s documented
 
 This workflow pairs GPT-6.3 Astra in Codex with [3D Gen Studio](https://github.com/visualbruno/3DGenStudio) by visualbruno. An indexed comment on a [removed Reddit post](https://www.reddit.com/r/codex/comments/1y1jm0j/removed/) described queuing local image-to-3D jobs with a custom MCP server and cleaning the meshes in Blender. The choice of Studio here is a proposed adaptation.

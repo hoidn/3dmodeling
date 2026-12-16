@@ -26,6 +26,16 @@ Copy this file into the local trial folder and replace the bracketed fields. Mar
 | Deliverables | [editable source, runtime format, maps, scripts, evidence] |
 | Effort | [time limit, number of revisions, credit ceiling and stop condition] |
 
+## Compiler inputs
+
+For a [compiler trial](../workflows/04-scene-compiler.md), record the inputs that decide whether a build is possible. Use N/A for a standalone asset.
+
+- **Mode and manifest** — [capture or layout, file path and input hashes]
+- **Capture** — [required views, origin, axis anchors, known length, independent check length and tolerance]
+- **Layout** — [plan dimensions, units, kit version, allowed modules and material tags]
+- **Critical geometry** — [openings, traversal path, surfaces allowed to remain unknown]
+- **Build boundary** — [pinned tools, local asset roots, offline test device, empty-cache run ID]
+
 ## Reproduction
 
 - **Workspace** — [local trial folder, tool versions, MCP servers, workflow IDs]
