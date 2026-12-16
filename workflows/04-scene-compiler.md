@@ -6,7 +6,7 @@ This is the proposed architecture for a reusable local compiler. The first deliv
 
 ## Separate development from a build
 
-**During development**, use Astra if useful to implement adapters, geometry rules, a viewer and tests. Prepare any optional parts in advance. Version the scripts, toolchain, kit, materials and camera paths together.
+**During development**, use the [orchestration showcase](../examples/orchestration.md) to compare candidate changes to the simplifier. Keep the evaluator and hidden test scenes outside the agents’ writable workspaces. Version the accepted code, toolchain, kit, materials and camera paths together. Prepare any optional parts in advance.
 
 **For every new environment**, supply only input files and configuration. The build runs conventional algorithms and local scripts. Install the pinned dependencies and browser once. Each build must run with outbound traffic blocked, no credentials, no model weights and no agent session. Allow loopback for the local viewer. A local neural model would still violate that constraint. If data is insufficient, return a diagnostic with a concrete next step.
 
@@ -71,7 +71,7 @@ Start with two different rooms. Use the same installed tools and settings for bo
 | Trial | Pass condition | Failure response |
 | --- | --- | --- |
 | New capture | All required views register in one component. The independent 2.00 m span is within 20 mm. | Report missing views or scale error. Request a targeted recapture or corrected marks. |
-| Floor replacement | A known 0.90 m doorway remains open in the render and collision meshes. A 0.60 m wide test body crosses in both directions. | Restore the original patch. Preserve the doorway mask for the next attempt. |
+| Floor replacement | A known 0.90 m doorway remains open in the render and collision meshes. A 0.60 m wide test body crosses in both directions and stops at the adjacent solid wall. | Inspect both exports. Restore the original patch and preserve the opening and wall boundaries for the next attempt. |
 | Doorway visibility | [Adjacent frame comparisons](../examples/afterlight.md#reproduce-a-doorway-blink) show no unexplained jumps in either direction. | Save the first failed pair. Check room culling and reflected views independently. |
 | Lighting, if baked | Changing a static opening invalidates the bake. A camera-only edit reuses it. | Inspect the dependency hashes and rebuild stale lighting. |
 | Furniture, if requested | The exported item and its collider move together. The [sofa test](../examples/furniture.md#worked-width-check) reports an uncertain width when the clearance range crosses the limit. | Flag any missing dimension or unsupported pass. Verify the exposed area for gaps and leftover collision geometry. |
@@ -83,6 +83,8 @@ Start with two different rooms. Use the same installed tools and settings for bo
 Record measurements in the [review record](../templates/review.md). Small numeric differences can occur across GPU or solver versions. Compare geometry and behavior within tolerance before treating different file hashes as defects.
 
 ## Implementation order
+
+The [doorway experiment](../examples/orchestration.md#the-doorway-test) can start with a fixed dense mesh before the capture pipeline exists. It tests simplification and export. The full compiler still needs the following steps.
 
 1. Build capture-to-textured-mesh export and camera replay for one room.
 2. Add scale verification, collision checks and offline builds for room two.

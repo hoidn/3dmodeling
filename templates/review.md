@@ -49,7 +49,7 @@ Use this section for [workflow 04](../workflows/04-scene-compiler.md). Link each
 | --- | --- | --- |
 | Input integrity | Registered views by component, or resolved layout IDs and dimensions | |
 | Scale and alignment | Independent reference, measured span, error and axis check | |
-| Structural changes | Matched before/after views, open doorways and collision walk | |
+| Structural changes | Matched views and collision overlay, doorway traversal both ways, blocked path at adjacent wall | |
 | Appearance | Material source, locked exposure, actual buffer dimensions, sun toggle and optional bake invalidation | |
 | [Doorway visibility](../examples/afterlight.md#reproduce-a-doorway-blink) | Forward and reverse frame pairs, control and crossing differences, reflected view and diagnosis | |
 | [Furniture](../examples/furniture.md), if relevant | Reference views and unseen surfaces, move and rotate after export, check old and new collider positions | |
@@ -58,6 +58,8 @@ Use this section for [workflow 04](../workflows/04-scene-compiler.md). Link each
 | Repeat build | Same input, clean build, tool versions and differences within tolerance | |
 | New environment | Second input, unchanged executable, empty scene cache, outbound traffic blocked and no trained models | |
 | Failure case | Invalid input, diagnostic and last good output preserved | |
+
+For the [orchestration experiment](../examples/orchestration.md), attach this geometry review to the [paired development record](../examples/orchestration.md#paired-development-record). Keep scene performance separate from the cost of developing the compiler.
 
 ## Decision
 
