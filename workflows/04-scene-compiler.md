@@ -58,6 +58,12 @@ Carry the manifest’s `appearance` field into `scene.json`. A `captured` scene 
 
 The [Afterlight walkthrough tests](../examples/afterlight.md) cover optional fixed daylight, lightmap cache invalidation and motion across openings. Record the selected appearance, bake status, actual render resolution and per-pass costs in the build report. Keep any custom shader and lightmap dependencies in the local viewer package. Check the portable GLB separately so that a missing viewer effect cannot hide a geometry defect.
 
+### Record evidence for fit decisions
+
+For a fit-sensitive item, keep the source of its geometry separate from the source of each dimension. A `kit` node can represent a measured sofa. A `scan` node may still have an unobserved back. The `appearance` field only describes lighting.
+
+Link each check in `build-report.json` to a stable scene node and the tested pose. Record the dimension sources, error bounds, required clearance and result. Recheck after editing the item or its surroundings. If a required measurement lacks a defensible bound, keep the preview available and mark the check `indeterminate`. A required fit check must pass before the build can claim that clearance.
+
 ## Acceptance tests
 
 Start with two different rooms. Use the same installed tools and settings for both. The tolerances below are examples to replace in the [brief](../templates/brief.md).
@@ -68,6 +74,7 @@ Start with two different rooms. Use the same installed tools and settings for bo
 | Floor replacement | A known 0.90 m doorway remains open in the render and collision meshes. A 0.60 m wide test body crosses in both directions. | Restore the original patch. Preserve the doorway mask for the next attempt. |
 | Doorway visibility | [Adjacent frame comparisons](../examples/afterlight.md#reproduce-a-doorway-blink) show no unexplained jumps in either direction. | Save the first failed pair. Check room culling and reflected views independently. |
 | Lighting, if baked | Changing a static opening invalidates the bake. A camera-only edit reuses it. | Inspect the dependency hashes and rebuild stale lighting. |
+| Furniture, if requested | The exported item and its collider move together. The [sofa test](../examples/furniture.md#worked-width-check) reports an uncertain width when the clearance range crosses the limit. | Flag any missing dimension or unsupported pass. Verify the exposed area for gaps and leftover collision geometry. |
 | Optimization | No new silhouette defects from saved views. Stay within the brief’s triangle, draw-call and p95 frame interval limits. | Identify the expensive pass and compare again after one change. |
 | Repeatability | A clean rerun preserves measured dimensions and placements within specified tolerances. | Compare hashes, tool versions, input ordering, seeds and device settings. |
 | Independence | Room two builds from new inputs with the same executable and an empty reconstruction cache. Block outbound traffic and exclude trained models. | Report any undeclared dependency or scene-specific code change. |

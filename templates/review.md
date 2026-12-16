@@ -52,6 +52,8 @@ Use this section for [workflow 04](../workflows/04-scene-compiler.md). Link each
 | Structural changes | Matched before/after views, open doorways and collision walk | |
 | Appearance | Material source, locked exposure, actual buffer dimensions, sun toggle and optional bake invalidation | |
 | [Doorway visibility](../examples/afterlight.md#reproduce-a-doorway-blink) | Forward and reverse frame pairs, control and crossing differences, reflected view and diagnosis | |
+| [Furniture](../examples/furniture.md), if relevant | Reference views and unseen surfaces, move and rotate after export, check old and new collider positions | |
+| [Fit decision](../examples/furniture.md#worked-width-check), if relevant | Node, pose, measured spans and bounds, clearance range and result. Keep an indeterminate result pending. | |
 | Coverage | List of unobserved areas, retained scan patches and rejected substitutions | |
 | Repeat build | Same input, clean build, tool versions and differences within tolerance | |
 | New environment | Second input, unchanged executable, empty scene cache, outbound traffic blocked and no trained models | |

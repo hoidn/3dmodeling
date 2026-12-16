@@ -20,6 +20,10 @@ If the goal is a textured model from overlapping photos, start with an existing 
 
 The extra work starts at a doorway. A hole in a reconstructed wall might be a passage, a mirror or a patch that the cameras missed. The compiler needs evidence to decide where to put collision geometry. It also needs to preserve the opening when simplifying the wall and keep the next room visible as the camera crosses it. The [walkthrough tests](examples/afterlight.md) show how to check that last step.
 
+### When does a better furniture model matter?
+
+Moving an existing sofa is already a feature of some room planners. Judge **visual resemblance, independent editing and physical fit** separately. A measured box can settle a width question that a detailed mesh leaves open. The [sofa and alcove example](examples/furniture.md) compares current tools, works through an uncertain fit and proposes a test of whether the extra work is worth paying for.
+
 ## First milestone
 
 Reconstruct one room with textured, opaque walls and an open doorway. Keep the raw reconstruction, fit a simpler floor, and compare both from the same cameras. Check that the doorway stays open, a second measured span still agrees, and the simplified scene costs less to render. Then run a **different room** with outbound traffic blocked, no trained model weights and the same executable. That second build tests whether the workflow generalizes.
