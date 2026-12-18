@@ -392,7 +392,10 @@ async function checkWorkflow(page, { cases, assets, receipt }, name) {
   assert.equal(await section.innerText(), recorded)
   assert.equal(await download.isVisible(), true)
 
+  const overlay = page.locator('#overlay')
   for (const [caption, variant] of [['Replay sealed', 'sealed'], ['Replay repaired', 'clean']]) {
+    await overlay.uncheck()
+    assert.equal((await state(page)).overlay, false)
     const action = page.getByRole('link', { name: new RegExp(caption) })
     await section.evaluate((element) => element.scrollIntoView())
     await action.scrollIntoViewIfNeeded()
@@ -402,7 +405,10 @@ async function checkWorkflow(page, { cases, assets, receipt }, name) {
     const entry = cases.find((entry) => entry.fixture === 'centered' && entry.variant === variant)
     const route = entry.report.exports.collision.routes.find(({ probe, direction }) =>
       probe === 'door' && direction === 'forward')
-    assertRoute(await state(page), entry, route, 'finished', route.firstContact ?? route.end)
+    const replay = await state(page)
+    assertRoute(replay, entry, route, 'finished', route.firstContact ?? route.end)
+    assert.equal(replay.overlay, true, caption + ' enables the collision overlay')
+    assert.equal(await overlay.isChecked(), true)
     assert.equal(await page.locator('#play').evaluate((element) => element === document.activeElement), true)
     await page.waitForFunction(() => {
       const { top, bottom } = document.querySelector('#walk').getBoundingClientRect()
