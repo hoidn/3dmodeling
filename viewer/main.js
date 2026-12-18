@@ -230,7 +230,11 @@ window.doorway = {
       direction: direction.value,
       overlay: overlay.checked,
       camera: camera.position.toArray(),
-      projection: { fov: camera.fov, aspect: camera.aspect, near: camera.near, far: camera.far },
+      cameraQuaternion: camera.quaternion.toArray(),
+      projection: {
+        fov: camera.fov, aspect: camera.aspect, near: camera.near, far: camera.far,
+        matrix: camera.projectionMatrix.toArray(),
+      },
       exposure: renderer?.toneMappingExposure ?? null,
       drawingBuffer: renderer?.getDrawingBufferSize(new Vector2()).toArray() ?? null,
     }
