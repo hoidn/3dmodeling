@@ -43,6 +43,19 @@ test('roundArm rejects degenerate spans, reversals, overlapping trims and excess
   ]) assert.equal(roundArm(points), null, JSON.stringify(points))
 })
 
+test('roundArm keeps a shared tangent once and rejects rounded spans without increasing s', () => {
+  const touching = roundArm([[0, 0], [20, 0], [20 + 4 * Math.sqrt(3), 12], [46, 12]])
+  assert.ok(touching)
+  assert.deepEqual(touching[0].slice(0, 2), [0, 0])
+  assert.deepEqual(touching.at(-1).slice(0, 2), [46, 12])
+  assert.equal(touching.filter(([s, h]) => Math.hypot(s - (20 + 2 * Math.sqrt(3)), h - 6) < 1e-8).length, 1)
+  assert.ok(touching.every((station, i) => station.every(Number.isFinite) &&
+    (!i || station[0] > touching[i - 1][0])))
+
+  const nearVertical = [[100, 0], [100 + 64 * Number.EPSILON, 8], [120, 8 + 20 / Math.sqrt(3)]]
+  assert.equal(roundArm(nearVertical), null)
+})
+
 test('route is bounded and deterministic, and its decoded revision passes both checks', async () => {
   const twin = await brief('twin')
   const result = route(twin)

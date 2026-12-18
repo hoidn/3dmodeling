@@ -65,7 +65,7 @@ function turns(points) {
   }
   for (let i = 0; i < angles.length; i++) {
     const length = Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1])
-    if (trims[i] + trims[i + 1] >= length - 1e-9) return null
+    if (trims[i] + trims[i + 1] > length + 1e-9) return null
   }
   return { angles, trims, deltas }
 }
@@ -74,10 +74,29 @@ function station(points, tangent) {
   return [points[0], points[1], tangent * degrees]
 }
 
-function pushStation(result, point, tangent) {
+function pushStation(result, point, tangent, endpoint = false) {
   const previous = result.at(-1)
-  if (previous && Math.hypot(point[0] - previous[0], point[1] - previous[1]) <= 1e-9) return false
-  result.push(station(point, tangent))
+  const next = station(point, tangent)
+  if (previous && Math.hypot(point[0] - previous[0], point[1] - previous[1]) <= 1e-9) {
+    const difference = Math.atan2(Math.sin((next[2] - previous[2]) * radians),
+      Math.cos((next[2] - previous[2]) * radians))
+    if (Math.abs(difference) > 1e-8) return false
+    if (endpoint) previous.splice(0, 3, ...next)
+    return true
+  }
+  result.push(next)
+  return true
+}
+
+function increasingStations(stations, start, end) {
+  if (stations[0][0] !== start[0] || stations[0][1] !== start[1] ||
+      stations.at(-1)[0] !== end[0] || stations.at(-1)[1] !== end[1]) return false
+  for (let i = 0; i < stations.length; i++) {
+    const current = stations[i]
+    if (current.length !== 3 || !Number.isFinite(current[0]) ||
+        !Number.isFinite(current[1]) || !Number.isFinite(current[2]) ||
+        (i && current[0] <= stations[i - 1][0])) return false
+  }
   return true
 }
 
@@ -109,8 +128,8 @@ export function roundArm(points) {
       if (!pushStation(result, point, angle + sign * Math.PI / 2)) return null
     }
   }
-  if (!pushStation(result, path.at(-1), curve.angles.at(-1))) return null
-  return result
+  if (!pushStation(result, path.at(-1), curve.angles.at(-1), true)) return null
+  return increasingStations(result, path[0], path.at(-1)) ? result : null
 }
 
 function orbitSamples(studs) {
