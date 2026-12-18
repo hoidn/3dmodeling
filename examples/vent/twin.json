@@ -1,0 +1,7 @@
+{
+  "studs": [
+    { "radius": 120, "angle": 13 },
+    { "radius": 215, "angle": 23 }
+  ],
+  "blank": 53
+}
