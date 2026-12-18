@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Vent Workshop · ORC</title>
+  <!-- styles -->
+</head>
+<body>
+  <header class="masthead shell">
+    <div class="wordmark"><span aria-hidden="true" class="mark">✳</span> ORC <span> / </span> Workshop</div>
+    <span class="record-label"><i aria-hidden="true"></i> Offline recording</span>
+  </header>
+  <main class="shell">
+    <header class="intro">
+      <div>
+        <p class="kicker">Conservatory · Roof vent</p>
+        <h1>The Vent Workshop</h1>
+        <p class="subtitle">Turn the crank, see where it jams, and follow the workflow to the file it releases.</p>
+      </div>
+      <label class="installation">Installation<select id="installation"></select></label>
+    </header>
+    <a id="route-summary" href="#recording" aria-label="Recorded workflow summary and command timeline"></a>
+    <section class="workbench" aria-labelledby="stage-title">
+      <div class="bench-heading">
+        <div>
+          <h2 id="stage-title">Loading the recording</h2>
+          <p id="stage-caption"></p>
+        </div>
+        <div class="arms" role="group" aria-label="Crank arm">
+          <button id="stock" type="button" aria-pressed="true">Stock arm</button>
+          <button id="revision" type="button" aria-pressed="false">Revised arm</button>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="play" id="play" type="button" disabled>Replay to contact</button>
+        <div class="scrub">
+          <div class="scrub-label"><label for="angle" id="angle-label">Opening angle</label><output id="pose" for="angle"></output></div>
+          <input id="angle" type="range" min="0" max="30" step="any" value="0" disabled>
+        </div>
+        <div class="poses" role="group" aria-label="Quick angles">
+          <button type="button" data-angle="0" disabled>0°</button>
+          <button type="button" data-angle="15" disabled>15°</button>
+          <button type="button" data-angle="30" disabled>30°</button>
+        </div>
+        <label class="outline" id="outline-label" hidden><input type="checkbox" id="outline" checked> Stock outline</label>
+      </div>
+      <div class="views">
+        <figure class="elevation">
+          <figcaption><span>Vent elevation</span><span>Rail lift <strong id="lift">—</strong></span></figcaption>
+          <canvas id="elevation" role="img" aria-label="Elevation looking along the hinge"></canvas>
+        </figure>
+        <figure class="projection">
+          <figcaption><span>Crank end view</span><span>Looking along +X</span></figcaption>
+          <canvas id="end-view" role="img" aria-label="Crank projection with studs 1 and 2"></canvas>
+          <div class="readings">
+            <span>Stud 1 <strong id="gap-0">—</strong></span>
+            <span>Stud 2 <strong id="gap-1">—</strong></span>
+            <span id="gap-note">Nearest recorded samples</span>
+          </div>
+        </figure>
+        <figure class="plot">
+          <figcaption><span>Clearance through the turn</span><span class="legend"><span>Stud 1</span><span>Stud 2</span></span></figcaption>
+          <canvas id="gap-plot" role="img" aria-label="Recorded stud clearances with 0 mm contact and 3 mm required gap"></canvas>
+          <p id="uncertainty"></p>
+        </figure>
+      </div>
+    </section>
+    <section id="recording" aria-labelledby="recording-title">
+      <header class="recording-header">
+        <div>
+          <p class="kicker">ORC workflow · vent::build</p>
+          <h2 id="recording-title">From export to decision</h2>
+        </div>
+        <p id="trace-caption">Latest recorded command attempts · elapsed time</p>
+      </header>
+      <div class="recording-body">
+        <div class="trace">
+          <div id="timeline" aria-label="Recorded command timeline"></div>
+          <button id="decision" type="button" aria-pressed="false"></button>
+          <dl id="trace-detail"></dl>
+        </div>
+        <details id="source-panel" open>
+          <summary>Workflow source <span id="trace-location"></span></summary>
+          <pre id="source-scroll" tabindex="0" aria-label="ORC source code"><code id="source-code"></code></pre>
+        </details>
+      </div>
+    </section>
+    <section id="downloads" aria-labelledby="downloads-title">
+      <div><p class="kicker">Verified recording</p><h2 id="downloads-title"></h2><p id="download-run"></p></div>
+      <div id="download-links"></div>
+      <p id="download-reason"></p>
+      <p class="receipt-note">The unsigned receipt records the checks and file digests. A hold provides its receipt alone.</p>
+    </section>
+    <noscript>Enable JavaScript to replay this recording and download its verified files.</noscript>
+  </main>
+  <!-- data -->
+  <!-- viewer -->
+</body>
+</html>

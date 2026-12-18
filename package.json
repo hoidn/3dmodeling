@@ -10,7 +10,8 @@
     "test": "node --test test/*.test.js",
     "test:browser": "node test/browser.mjs",
     "build": "node src/build.js",
-    "test:orc": "node test/orchestration.mjs"
+    "test:orc": "node test/orchestration.mjs",
+    "showcase": "node src/vent/showcase.js"
   },
   "dependencies": {
     "gltf-validator": "2.0.0-dev.3.10",

@@ -4,6 +4,27 @@ The runnable doorway proof simplifies two public wall meshes, tests their geomet
 
 The goal is to turn a new collection of images into a textured model, a collision mesh and a browser walkthrough **without AI during compilation**. GPT-6.3 Astra can help write the tools and prepare reusable assets during development. Once installed, the compiler should run locally with no agent, model weights, MCP server or hosted service.
 
+## ORC showcase · The Vent Workshop
+
+Can this roof vent open all the way? Replay the stock crank to its first measured strike, compare the revised arm at the same angle, then play its opening and return. The recording shows ORC's parallel Fit and Motion checks, the conditional search for a replacement arm and the checks on the revised export. Choose a command to see its result, attempt, input and artifact digests, and exact source position.
+
+From the repository root with Node 20.19.4 and the pinned packages installed, use the [local Orchestrator CLI setup](examples/orchestration.md#run-the-orchestration-checks). Set `ORCHESTRATOR_CLI` to an executable, set `ORCHESTRATOR_PYTHON` to the Python interpreter that can import `orchestrator`, or put `orchestrator` on PATH. The executable setting takes precedence. Build and playback use no network, credentials, models or Blender.
+
+```sh
+npm run showcase
+npm run showcase -- --brief examples/vent/twin.json
+npm run showcase -- --resume "$batch"
+CHROMIUM_PATH=/path/to/chrome-headless-shell node test/vent-browser.mjs
+```
+
+The default build records [Twin mounts](examples/vent/twin.json), [Clear mounts](examples/vent/clear.json) and [Narrow blank](examples/vent/narrow.json) in that order. A custom JSON brief has exactly two studs and a blank limit. Use integer stud radii from 90 to 250 mm, integer angles from −20° to +45° measured from closed toward opening, and an integer blank limit from 20 to 60 mm. The stud centres must be at least 20 mm apart. The blank bounds the arm's centreline offset in both directions. Copy and edit an example, then start a fresh run with `--brief`.
+
+Run one ORC recording or resume at a time per checkout. Set `batch` to the private directory printed when the command starts. On publication the command prints the path to its `index.html`. Copy just the HTML to share or open locally. Its measured crank projection, elevation, pose controls, source and downloads work without WebGL. Keep the batch and its numbered member directories private. An unchanged batch can be resumed from the same checkout and tool versions even if the original editable JSON has moved. ORC reuses committed commands and retries incomplete commands. An ambiguous partial launch or altered binding stops publication. Start a fresh batch if an interrupted member never bound its original run.
+
+Motion samples internal clearances every 5° and checks the exported geometry, animation and construction. Fit conservatively bounds site clearance continuously between measurements and requires at least 3 mm throughout the turn. A strike witness can have unresolved earlier contact, which is marked in the plot. Unresolved clearance can cause a hold. Search exhaustion means no route was found within the recorded limits. An operational failure, such as a broken tool bundle or substituted evidence, stops publication and preserves any earlier HTML.
+
+The viewer checks the downloadable GLB against the recorded release SHA-256. On a hold it offers the receipt alone. The HTML embeds inspection geometry and an unsigned receipt. Packaging checks the recording and file lineage at publication. Authenticating a subsequently altered copy requires an independent trusted digest.
+
 ## First demo · Can you walk through the door?
 
 A doorway looks open in the browser, but the camera hits an invisible wall. Switch on **Show collision** to see where the capsule hits. Choose **Repaired** and replay the same route. Compare the wall route in **Repaired** and **Missing wall** to see why removing the whole wall also fails.
