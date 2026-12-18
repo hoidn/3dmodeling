@@ -120,6 +120,11 @@ test('brief limits', () => {
   for (const value of invalid) assert.throws(() => validateBrief(value))
 })
 
+test('rejects holes in arm stations', async () => {
+  await assert.rejects(buildVent([[0, 0, 0], [160, , 0], [320, 0, 0]]), TypeError)
+  await assert.rejects(buildVent([[0, 0, 0], , [320, 0, 0]]), TypeError)
+})
+
 test('identical stock', async () => {
   for (const name of examples) {
     const input = JSON.parse(await readFile(new URL(`../examples/vent/${name}.json`, import.meta.url), 'utf8'))

@@ -134,9 +134,15 @@ function connectRings(indices, first, second, count) {
 }
 
 function armGeometry(stations) {
-  if (!Array.isArray(stations) || stations.length < 2 || stations.some((point) => !Array.isArray(point)
-      || point.length !== 3 || point.some((value) => !Number.isFinite(value)))) {
-    throw new TypeError('arm stations must be finite [s, h, tangentDegrees] triples')
+  if (!Array.isArray(stations) || stations.length < 2) throw new TypeError('arm stations must be finite [s, h, tangentDegrees] triples')
+  for (let i = 0; i < stations.length; i++) {
+    const point = stations[i]
+    if (!Object.hasOwn(stations, i) || !Array.isArray(point) || point.length !== 3
+        || !Object.hasOwn(point, 0) || !Number.isFinite(point[0])
+        || !Object.hasOwn(point, 1) || !Number.isFinite(point[1])
+        || !Object.hasOwn(point, 2) || !Number.isFinite(point[2])) {
+      throw new TypeError('arm stations must be finite [s, h, tangentDegrees] triples')
+    }
   }
   if (stations[0][0] !== 0 || stations[0][1] !== 0
       || stations.at(-1)[0] !== 320 || stations.at(-1)[1] !== 0
