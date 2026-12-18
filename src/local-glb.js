@@ -225,6 +225,29 @@ function stripExtras(value) {
   Object.values(value).forEach(stripExtras)
 }
 
+function rebaseStridedPositions({ accessors, bufferViews, meshes }) {
+  const positionBytes = 3 * Float32Array.BYTES_PER_ELEMENT
+  for (const { primitives } of meshes) {
+    for (const { attributes } of primitives) {
+      const accessor = accessors[attributes.POSITION]
+      const { byteOffset = 0, count } = accessor
+      const view = bufferViews[accessor.bufferView]
+      const { byteStride } = view
+      if (!byteStride || byteStride === positionBytes ||
+          byteOffset % byteStride + positionBytes <= byteStride) continue
+
+      // Three.js ends its typed array at a stride boundary even when POSITION crosses it.
+      accessor.bufferView = bufferViews.length
+      accessor.byteOffset = 0
+      bufferViews.push({
+        ...view,
+        byteOffset: (view.byteOffset ?? 0) + byteOffset,
+        byteLength: (count - 1) * byteStride + positionBytes,
+      })
+    }
+  }
+}
+
 function extractTriangles(scene) {
   scene.updateMatrixWorld(true)
   const point = new Vector3()
@@ -259,10 +282,13 @@ export async function readWall(file) {
   }
   const manager = new LoadingManager().setURLModifier(() => reject('External and data URIs are unsupported'))
   const loader = new GLTFLoader(manager)
-  // Shared mesh clones deep-copy userData, so drop extras before the loader builds them.
   loader.register((parser) => ({
     name: 'doorwayGeometryOnly',
-    beforeRoot: () => stripExtras(parser.json),
+    beforeRoot() {
+      // Shared mesh clones deep-copy userData, so drop extras before the loader builds them.
+      stripExtras(parser.json)
+      rebaseStridedPositions(parser.json)
+    },
     loadBufferView(index) {
       const { byteLength, byteStride } = parser.json.bufferViews[index]
       const remainder = byteStride && byteLength % byteStride

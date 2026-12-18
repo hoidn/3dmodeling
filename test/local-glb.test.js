@@ -80,6 +80,34 @@ test('reads a strided position view without final padding and hashes the origina
   assert.equal(sha256, createHash('sha256').update(original).digest('hex'))
 })
 
+for (const byteOffset of [8, 24]) {
+  test(`reads a position at offset ${byteOffset} across a stride boundary`, async () => {
+    const { document } = fixture({ indices: null })
+    const positions = [[1, 2, 3], [4, 2, 3], [1, 5, 6]]
+    const byteStride = 16
+    const viewOffset = 4
+    const binary = Buffer.alloc(viewOffset + byteOffset + 2 * byteStride + 12)
+    positions.forEach((point, i) => point.forEach((value, j) =>
+      binary.writeFloatLE(value, viewOffset + byteOffset + i * byteStride + j * 4)))
+    document.buffers[0].byteLength = binary.length
+    Object.assign(document.bufferViews[0], {
+      byteOffset: viewOffset, byteLength: binary.length - viewOffset, byteStride,
+    })
+    Object.assign(document.accessors[0], { byteOffset, min: [1, 2, 3], max: [4, 5, 6] })
+    const file = glbFile(document, binary)
+    const original = Buffer.from(await file.arrayBuffer())
+    const { issues } = await validateBytes(original, { format: 'glb' })
+    assert.equal(issues.numErrors, 0)
+    assert.equal(issues.numWarnings, 0)
+
+    const { triangles, sha256 } = await readWall(file)
+    assert.equal(triangles.length, 1)
+    const { a, b, c } = triangles[0].triangle
+    assert.deepEqual([a, b, c].map((point) => point.toArray()), positions)
+    assert.equal(sha256, createHash('sha256').update(original).digest('hex'))
+  })
+}
+
 test('shared mesh copies drop extras while geometry and the source hash are preserved', async (t) => {
   const copiedExtras = []
   const copy = Mesh.prototype.copy
