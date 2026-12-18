@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { readPrivate, root, sha256, source } from './artifacts.js'
 import { buildVent } from './build.js'
 import { fit } from './fit.js'
 import { motion } from './motion.js'
-import { checkCommitted, checkedLaunch, report } from './record.js'
+import { checkCommitted, checkedLaunch, readCommits, report } from './record.js'
 import { route } from './route.js'
 
 const roles = ['fit', 'motion']
@@ -28,7 +28,7 @@ function identityPattern(phase, role) {
 function location(locator, text, boundary) {
   const match = /^(.*):([1-9][0-9]*):([1-9][0-9]*)$/.exec(locator)
   assert.ok(match, 'Missing command source position')
-  assert.equal(resolve(root, match[1]), resolve(root, source), 'Wrong command source file')
+  assert.ok(match[1] === join(root, source) || match[1] === source, 'Wrong command source file')
   const line = Number(match[2])
   const column = Number(match[3])
   const form = '(command-result ' + boundary + ' '
@@ -55,10 +55,11 @@ function inputDigests({ job, stock, asset, plan, checks }) {
   }
 }
 
-function readCommands(directory, launch, trace, text) {
+async function readCommands(directory, launch, trace, text) {
   const rows = trace.steps
   assert.equal(new Set(rows.map(({ identity }) => identity)).size, rows.length, 'Duplicate command identity')
   const steps = new Map()
+  const commits = await readCommits(directory, trace)
   const starts = rows.map(({ started_at }) => Date.parse(started_at)).filter(Number.isFinite)
   const first = Math.min(...starts)
 
@@ -71,7 +72,7 @@ function readCommands(directory, launch, trace, text) {
     assert.equal(row.effect_class, 'command')
     assert.deepEqual(row.value, value, 'Command disagrees with returned history')
     const coordinates = location(row.call.source, text, boundary)
-    const { input, artifact, artifactDigest } = await checkCommitted(directory, launch.runId, row)
+    const { input, artifact, artifactDigest } = await checkCommitted(directory, launch.runId, row, commits)
     assert.deepEqual(input, { job: launch.job, ...expected }, 'Wrong command inputs')
     steps.set(row, {
       boundary, phase, role, ...coordinates, attempt: row.attempt, resultDigest: row.result_digest,
@@ -181,7 +182,7 @@ export async function verify(directory) {
   assert.equal(sha256(sourceBytes), launch.sourceSha, 'Changed source')
   const text = sourceBytes.toString('utf8')
   const { job, runId, programDigest, sourceSha, manifestSha, tools } = launch
-  const { command, completedSteps } = readCommands(directory, launch, trace, text)
+  const { command, completedSteps } = await readCommands(directory, launch, trace, text)
   const history = trace.run.workflow_outputs
   const original = await stockEvidence(command, job, history)
   const stock = original.public

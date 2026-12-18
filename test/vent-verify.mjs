@@ -26,7 +26,7 @@ childProcess.execFile = Object.assign((...args) => originalExec(...args), {
 syncBuiltinESMExports()
 
 const { verify } = await import('../src/vent/verify.js')
-const { record } = await import('../src/vent/record.js')
+const { record, resume } = await import('../src/vent/record.js')
 const { manifest, sha256, source } = await import('../src/vent/artifacts.js')
 const json = async (path) => JSON.parse(await readFile(path))
 const bytes = (value) => Buffer.from(JSON.stringify(value))
@@ -106,16 +106,39 @@ function rejectReport(run, transform, pattern) {
   return withReport(run, transform, (verification) => assert.rejects(verification, pattern))
 }
 
-async function rejectBytes(run, path, changed, pattern) {
+async function withBytes(path, changed, check) {
   substitutions.set(resolve(path), changed)
   try {
-    await assert.rejects(verify(run), pattern)
+    await check()
   } finally {
     substitutions.clear()
   }
 }
 
+function rejectBytes(run, path, changed, pattern) {
+  return withBytes(path, changed, () => assert.rejects(verify(run), pattern))
+}
+
 const clear = await recording('clear', 'stock-pass', 3)
+const clearDocument = join(clear.trace.run.run_root, dirname(clear.trace.steps[0].result_path), 'inputs.json')
+const originalDocument = await readFile(clearDocument)
+const whitespace = Buffer.concat([originalDocument, Buffer.from('\n ')])
+await withBytes(clearDocument, whitespace, async () => {
+  await assert.rejects(verify(clear.run), /Changed command input digest/)
+  await assert.rejects(resume(clear.run), /Changed command input digest/)
+})
+const duplicateKey = Buffer.from(originalDocument.toString().replace('"job":', '"job":null,"job":'))
+await rejectBytes(clear.run, clearDocument, duplicateKey, /Changed command input digest/)
+await rejectReport(clear.run, ({ steps }) => {
+  steps[0].call.source = steps[0].call.source.replace('/vent.orc:', '/missing/../vent.orc:')
+}, /Wrong command source file/)
+const clearMemo = join(clear.trace.run.run_root, 'memo.jsonl')
+const checkedPrefix = (await readFile(clearMemo)).subarray(0, clear.trace.run.memo_offset)
+await withBytes(clearMemo, Buffer.concat([checkedPrefix, Buffer.from('{unfinished')]), async () => {
+  const { receipt } = await verify(clear.run)
+  assert.equal(receipt.releasedSha, clear.receipt.releasedSha)
+})
+
 const narrow = await recording('narrow', 'route-exhausted', 4)
 const twin = await recording('twin', 'revision-pass', 7)
 assert.equal(clear.receipt.route, null)
@@ -146,7 +169,10 @@ await rejectBytes(run, headerPath, bytes({ ...header, program_digest: 'sha256:' 
 const document = join(dirname(resultPath), 'inputs.json')
 const { job: currentJob } = await json(document)
 const { brief, brief_sha } = clear.trace.run.bound_inputs.job
-await rejectBytes(run, document, bytes({ job: { ...currentJob, brief, brief_sha } }), /Wrong command inputs/)
+await withBytes(document, bytes({ job: { ...currentJob, brief, brief_sha } }), async () => {
+  await assert.rejects(verify(run), /Changed command input digest/)
+  await assert.rejects(resume(run), /Changed command input digest/)
+})
 const otherFit = clear.trace.run.workflow_outputs.checks[0].measurement
 await rejectBytes(run, fitPath, await readFile(otherFit.path), /Artifact digest mismatch/)
 
@@ -189,13 +215,28 @@ falseMeasurement.metrics.studs[0].lower += 1
 const changed = bytes(falseMeasurement)
 const falseValue = { ...clearFit.value, measurement: { path: clearFit.value.measurement.path, sha: sha256(changed) } }
 const falseBundle = bytes(falseValue)
+const falseDigest = 'sha256:' + sha256(falseBundle)
+const falseMemo = Buffer.from(checkedPrefix.toString().split('\n').map((line) => {
+  if (!line) return line
+  const entry = JSON.parse(line)
+  if (entry.record === 'committed' && entry.result_path === clearFit.result_path) {
+    return JSON.stringify({ ...entry, result_digest: falseDigest, value: falseValue })
+  }
+  if (entry.record === 'terminal') {
+    entry.value.checks[0] = falseValue
+    return JSON.stringify(entry)
+  }
+  return line
+}).join('\n'))
 substitutions.set(resolve(falseValue.measurement.path), changed)
 substitutions.set(resolve(dirname(falseValue.measurement.path), 'bundle.json'), falseBundle)
 substitutions.set(resolve(clearTrace.run.run_root, clearFit.result_path), falseBundle)
+substitutions.set(resolve(clearMemo), falseMemo)
 try {
   await rejectReport(clearRun, ({ run, steps }) => {
+    run.memo_offset = falseMemo.length
     steps[1].value = falseValue
-    steps[1].result_digest = 'sha256:' + sha256(falseBundle)
+    steps[1].result_digest = falseDigest
     run.workflow_outputs.checks[0] = falseValue
   }, /Remeasured stock Fit/)
 } finally {

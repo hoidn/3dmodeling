@@ -154,14 +154,39 @@ async function completedReport(directory) {
   return trace
 }
 
-export async function checkCommitted(directory, runId, step) {
+export async function readCommits(directory, trace) {
+  const { run_id, memo_offset } = trace.run
+  const memo = await readPrivate(join(directory, 'state', run_id, 'memo.jsonl'))
+  assert.ok(Number.isSafeInteger(memo_offset) && memo_offset >= 0 && memo_offset <= memo.length,
+    'Invalid report memo offset')
+  const prefix = memo.subarray(0, memo_offset)
+  assert.ok(!prefix.length || prefix.at(-1) === 10, 'Incomplete report memo prefix')
+  const commits = new Map()
+  for (const line of prefix.toString('utf8').split('\n').slice(0, -1)) {
+    const entry = JSON.parse(line)
+    if (entry.record !== 'committed') continue
+    assert.ok(!commits.has(entry.result_path), 'Duplicate command commit')
+    commits.set(entry.result_path, entry)
+  }
+  return commits
+}
+
+export async function checkCommitted(directory, runId, step, commits) {
   const { value, call, identity, attempt } = step
   assert.equal(step.status, 'completed')
   assert.ok(Number.isSafeInteger(attempt) && attempt > 0, 'Invalid command attempt')
   const folder = join('effects', sha256(identity), 'attempt-' + attempt)
   const result = join(folder, 'result.json')
   assert.equal(step.result_path, result, 'Unexpected runtime result path')
-  const bytes = await readPrivate(join(directory, 'state', runId, result))
+  const commit = commits.get(result)
+  assert.ok(commit, 'Missing command commit')
+  assert.equal(commit.identity, identity, 'Wrong committed identity')
+  assert.equal(commit.attempt, attempt, 'Wrong committed attempt')
+  assert.equal(commit.result_digest, step.result_digest, 'Wrong committed result digest')
+  const attemptDirectory = join(directory, 'state', runId, folder)
+  const document = await readPrivate(join(attemptDirectory, 'inputs.json'))
+  assert.equal('sha256:' + sha256(document), commit.input_parts.document, 'Changed command input digest')
+  const bytes = await readPrivate(join(attemptDirectory, 'result.json'))
   assert.equal('sha256:' + sha256(bytes), step.result_digest, 'Changed runtime result digest')
   const slot = {
     export_stock: 'stock', export_revision: 'revision', repair: 'repair',
@@ -173,8 +198,7 @@ export async function checkCommitted(directory, runId, step) {
   const bundle = await readPrivate(join(dirname(ref.path), 'bundle.json'))
   assert.deepEqual(bundle, bytes, 'Changed private command bundle')
   assert.deepEqual(JSON.parse(bundle), value)
-  const input = await json(join(directory, 'state', runId, folder, 'inputs.json'))
-  return { input, artifact, artifactDigest: ref.sha }
+  return { input: JSON.parse(document), artifact, artifactDigest: ref.sha }
 }
 
 export async function resume(directory) {
@@ -184,9 +208,11 @@ export async function resume(directory) {
   const { runId } = launch
   const trace = await readReport(directory, runId)
   await validateLaunch(directory, trace, launch)
-  for (const step of trace.steps) {
-    if (step.status === 'completed') {
-      const { input } = await checkCommitted(directory, runId, step)
+  const completedSteps = trace.steps.filter(({ status }) => status === 'completed')
+  if (completedSteps.length) {
+    const commits = await readCommits(directory, trace)
+    for (const step of completedSteps) {
+      const { input } = await checkCommitted(directory, runId, step, commits)
       assert.deepEqual(input.job, launch.job, 'Changed command job')
     }
   }
