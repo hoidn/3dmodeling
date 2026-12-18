@@ -1,6 +1,6 @@
 import { validateBrief } from './brief.js'
 import { decodeVent } from './decode.js'
-import { meshPoints, meshTolerance } from './triangles.js'
+import { meshPoints } from './triangles.js'
 
 const radians = Math.PI / 180
 // The continuous bounds include the specified 0.00001 mm numerical allowance.
@@ -179,13 +179,11 @@ function projectedTriangles(mesh, points, boundaryOnly = false) {
   for (let i = 0; i < indices.length; i += 3) {
     const vertices = [indices[i], indices[i + 1], indices[i + 2]].map((index) => points[index])
     if (boundaryOnly) {
-      const edge = vertices.filter(({ x }) => Math.abs(x - axialStart) <= meshTolerance)
+      const edge = vertices.filter(({ x }) => x === axialStart)
       if (!edge.length) continue
       const projected = edge.map(({ y, z }) => [-z, y])
-      const unique = projected.filter((point, index) => projected.findIndex((other) =>
-        pointDistanceSq(point, other) <= meshTolerance ** 2) === index)
-      while (unique.length < 3) unique.push(unique.at(-1))
-      triangles.push(unique.slice(0, 3))
+      while (projected.length < 3) projected.push(projected.at(-1))
+      triangles.push(projected)
     } else triangles.push(vertices.map(({ y, z }) => [-z, y]))
   }
   return triangles

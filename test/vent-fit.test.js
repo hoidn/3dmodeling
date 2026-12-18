@@ -15,6 +15,75 @@ const point = (radius, angle) => {
   return [p, p, p]
 }
 const at = (samples, angle) => samples.find((sample) => sample.angle === angle)
+const clearCenter = [120 * Math.cos(-15 * Math.PI / 180), 120 * Math.sin(-15 * Math.PI / 180)]
+
+function axleRimAt(bytes, x) {
+  return mutateGLB(bytes, ({ positions }) => positions('Axle', (values) => {
+    const rim = []
+    for (let i = 0; i < values.length; i += 3) if (values[i] === 0.625) rim.push(i)
+    assert.ok(rim.length)
+    for (const offset of rim) values[offset] = Math.fround(x)
+    values[rim[0] + 1] = Math.fround(clearCenter[1] / 1000)
+    values[rim[0] + 2] = Math.fround(-clearCenter[0] / 1000)
+  }))
+}
+
+function axleThresholdTriangle(bytes, order) {
+  return mutateGLB(bytes, ({ primitive, read, write }) => {
+    const axle = primitive('Axle')
+    const position = axle.attributes.POSITION
+    const normal = axle.attributes.NORMAL
+    const color = axle.attributes.COLOR_0
+    const positions = read(position)
+    const normals = read(normal)
+    const colors = read(color)
+    const indices = read(axle.indices)
+    const base = positions.length / 3
+    const s = clearCenter[0], h = clearCenter[1]
+    const points = [[s + 12.999975415, h], [s + 13.000036845, h], [s + 13.000036845, h + 0.00005]]
+    for (const [u, v] of points) {
+      positions.push(0.625, v / 1000, -u / 1000)
+      normals.push(1, 0, 0)
+      colors.push(1, 1, 1)
+    }
+    indices.push(...order.map((index) => base + index))
+    write(position, positions)
+    write(normal, normals)
+    write(color, colors)
+    write(axle.indices, indices)
+  })
+}
+
+test('Axle boundary projection requires the exact plane and is index-order invariant', async () => {
+  const previousFloat = Math.fround(0.625) - 2 ** -24
+  const disjoint = axleRimAt(stock, previousFloat)
+  const exact = axleRimAt(stock, 0.625)
+  for (const bytes of [disjoint, exact]) {
+    const decoded = await decodeVent(bytes)
+    assert.equal(decoded.validation.errors, 0)
+    assert.equal(decoded.validation.warnings, 0)
+  }
+  assert.equal((await fit(disjoint, clear)).reason, 'clear')
+  const exactFit = await fit(exact, clear)
+  assert.equal(exactFit.reason, 'violation')
+  assert.equal(exactFit.metrics.contactWitness.angle, 0)
+  assert.ok(exactFit.metrics.contactWitness.upper <= 0)
+
+  const forwardBytes = axleThresholdTriangle(stock, [0, 1, 2])
+  const cyclicBytes = axleThresholdTriangle(stock, [1, 2, 0])
+  for (const bytes of [forwardBytes, cyclicBytes]) {
+    const decoded = await decodeVent(bytes)
+    assert.equal(decoded.validation.errors, 0)
+    assert.equal(decoded.validation.warnings, 0)
+  }
+  const forward = await fit(forwardBytes, clear)
+  const cyclic = await fit(cyclicBytes, clear)
+  assert.equal(forward.reason, cyclic.reason)
+  assert.equal(forward.reason, 'violation')
+  const a = at(forward.metrics.studs[0].samples, 0).gap
+  const b = at(cyclic.metrics.studs[0].samples, 0).gap
+  assert.ok(Math.abs(a - b) <= 0.00001, `${a} differs from ${b}`)
+})
 
 test('decoded stock certifies fit, endpoints and the first contact bracket', async () => {
   const twinFit = await fit(stock, twin)
