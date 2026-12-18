@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
+import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Line3, Mesh, MeshStandardMaterial,
+  Scene, Triangle, Vector3 } from 'three'
 import { checkPaths, probeSpec, waistSegments, worldGeometry } from '../src/paths.js'
 import { loadWall, writeWall } from './wall.mjs'
 
@@ -39,6 +41,41 @@ test('unnamed nested wall meshes preserve the clear opening and measured wall st
       passed && Math.abs(firstContact[2] - expectedContactZ) < 0.00001))
   }
   assert.ok(waistSegments(geometry.environment.triangles).length > 0)
+})
+
+test('coplanar waist face keeps its positive-X edges for visible support', () => {
+  const scene = new Scene()
+  const material = new MeshStandardMaterial()
+  const leftJamb = new Mesh(new BoxGeometry(0.5, 2.2, 0.24), material)
+  leftJamb.position.set(-2.75, 1.1, 1)
+  scene.add(leftJamb)
+  const addTriangles = (triangles) => {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new Float32BufferAttribute(triangles.flat(2), 3))
+    scene.add(new Mesh(geometry, material))
+  }
+
+  addTriangles([
+    [[-0.8, 0.3, 0.88], [-0.8, 1.5, 0.88], [-0.8, 1.5, 1.12]],
+    [[-0.8, 0.3, 0.88], [-0.8, 1.5, 1.12], [-0.8, 0.3, 1.12]],
+  ])
+
+  const triangles = worldGeometry(scene).triangles
+  const points = [[-1.3, 0.97, 0.88], [-1.3, 0.97, 1.12], [-1.25, 0.97, 1]]
+    .map((point) => new Vector3(...point))
+  triangles.push({ triangle: new Triangle(...points), bounds: new Box3().setFromPoints(points),
+    sides: points.map((point, index) => new Line3(point, points[(index + 1) % points.length])) })
+  const supportEdges = waistSegments(triangles).filter((segment) =>
+    segment.every((point) => point[0] > -1.7) && Math.abs(segment[0][0] - segment[1][0]) > 0)
+  assert.ok(supportEdges.length > 0)
+
+  const result = checkPaths(triangles, triangles, probeSpec(-2, -0.8, 1, 0.24))
+  assert.equal(result.support.passed, true)
+  assert.equal(result.exports.environment.routes.length, 4)
+  assert.equal(result.exports.collision.routes.length, 4)
+  assert.ok(result.exports.environment.routes.every(({ passed }) => passed))
+  assert.ok(result.exports.collision.routes.every(({ passed }) => passed))
+  assert.equal(result.passed, true)
 })
 
 test('a thin obstruction at 0.28 m off centre fails only the export that contains it', async (t) => {

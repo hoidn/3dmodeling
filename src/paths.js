@@ -140,7 +140,7 @@ export function worldGeometry(scene) {
 
 export function waistSegments(triangles) {
   const y = 0.97
-  const epsilon = 1e-9
+  const epsilon = 1e-7
   const result = []
   for (const { triangle } of triangles) {
     const vertices = [triangle.a, triangle.b, triangle.c]
@@ -163,16 +163,15 @@ export function waistSegments(triangles) {
       }
     }
     if (points.length < 2) continue
-    let pair = [points[0], points[1]]
-    let longest = pair[0].distanceToSquared(pair[1])
-    for (let i = 0; i < points.length; i++) for (let j = i + 1; j < points.length; j++) {
-      const distance = points[i].distanceToSquared(points[j])
-      if (distance > longest) {
-        longest = distance
-        pair = [points[i], points[j]]
+    if (points.length === 3) {
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i]
+        const b = points[(i + 1) % points.length]
+        if (a.distanceToSquared(b) > epsilon ** 2) result.push([a, b].map(({ x, z }) => [x, y, z]))
       }
+    } else if (points.length === 2 && points[0].distanceToSquared(points[1]) > epsilon ** 2) {
+      result.push(points.slice(0, 2).map(({ x, z }) => [x, y, z]))
     }
-    if (longest > epsilon ** 2) result.push(pair.map(({ x, z }) => [x, y, z]))
   }
   return result
 }
