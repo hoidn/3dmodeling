@@ -27,6 +27,21 @@ Motion samples internal clearances every 5° and checks the exported geometry, a
 
 The viewer checks the downloadable GLB against the recorded release SHA-256. On a hold it offers the receipt alone. The HTML embeds inspection geometry and an unsigned receipt. Packaging checks the recording and file lineage at publication. Authenticating a subsequently altered copy requires an independent trusted digest.
 
+### Independent Blender import
+
+Copy the default workshop HTML to a scratch directory, then run the check from the repository root with Blender 5.2 and CPU rendering. Set `batch` to the default run's published batch directory.
+
+```sh
+scratch=$(mktemp -d runs/vent/blender-XXXXXX)
+cp "$batch/index.html" "$scratch/index.html"
+blender --background --factory-startup --disable-autoexec --offline-mode --python-exit-code 1 \
+  -P test/vent-blender.py -- "$scratch/index.html"
+```
+
+The check reads the Twin mounts receipt and GLBs from the moved HTML. It verifies both SHA-256 digests, rejects stock bytes in place of the release and imports the two assets in fresh scenes. It checks the imported scale, hierarchy, triangle counts and shaft keys. Blender and the browser interpolate the keys differently, so the check finds matching shaft angles on each leg, then measures the rail lift and both stud clearances from evaluated vertices. The Blender clearance check samples every 0.25° and compares each measurement with Fit's recorded sample.
+
+Open `blender/measurements.json` beside the moved HTML for the import measurements. The same directory contains twelve 1,600 × 900 flat-grey PNGs. Compare stock and revised side and crank views at 0°, 15° and 30°.
+
 ## First demo · Can you walk through the door?
 
 A doorway looks open in the browser, but the camera hits an invisible wall. Switch on **Show collision** to see where the capsule hits. Choose **Repaired** and replay the same route. Compare the wall route in **Repaired** and **Missing wall** to see why removing the whole wall also fails.
