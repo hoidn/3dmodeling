@@ -33,6 +33,10 @@ assert.ok(!html.includes(process.cwd()))
 assert.doesNotMatch(html, /runs\/vent\/|bundle\.json|memo\.jsonl|result\.json/)
 console.log('Browser evidence in ' + captures)
 
+const brief = join(captures, 'editable.json')
+await writeFile(brief, JSON.stringify({ studs: [{ radius: 120, angle: -9 }, { radius: 215, angle: -15 }], blank: 53 }))
+const single = published(await showcase('--brief', brief))
+
 const browser = await chromium.launch({
   executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--no-sandbox', '--disable-dev-shm-usage'],
@@ -42,10 +46,10 @@ const state = (page) => page.evaluate(() => ventWorkshop.getState())
 const ready = (page) => page.waitForFunction(() => window.ventWorkshop?.getState().ready)
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
-async function open(viewport, mobile, { location = url, webgl = true } = {}) {
+async function open(viewport, mobile, { location = url, webgl = true, reducedMotion = 'reduce' } = {}) {
   const context = await browser.newContext({
     viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1,
-    offline: true, serviceWorkers: 'block', reducedMotion: 'reduce', acceptDownloads: true,
+    offline: true, serviceWorkers: 'block', reducedMotion, acceptDownloads: true,
   })
   await context.route('**/*', (route) => {
     const target = route.request().url()
@@ -150,6 +154,8 @@ async function assertContact(page) {
   assert.equal(initial.angle, contact)
   assert.equal(initial.variant, 'stock')
   assert.match(await page.locator('#stage-title').textContent(), /Crank hits the roof mount/)
+  const caption = await page.locator('#stage-caption').textContent()
+  assert.match(caption, new RegExp('Contact witness.*Stud ' + (contactWitness.stud + 1)))
   assert.equal(Number(await page.locator('#gap-plot').getAttribute('data-angle')), contact)
   assert.match(await page.locator('#gap-plot').getAttribute('aria-label'), /0 mm.*3 mm/)
   assert.match(await page.locator('#end-view').getAttribute('aria-label'), /[Cc]ontact/)
@@ -173,6 +179,22 @@ async function assertContact(page) {
     await button(page, 'Replay to contact').press('Space')
     assert.equal(await pixels(page), contactFrame, 'WebGL returns to the measured contact pose')
   }
+}
+
+async function assertAnimatedStop(page) {
+  await page.clock.install()
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500))
+  const atContact = await state(page)
+  await button(page, 'Replay to contact').evaluate((control) => control.click())
+  await page.clock.runFor(82)
+  const moving = await state(page)
+  assert.ok(moving.playing && moving.angle > 0 && moving.angle < atContact.angle)
+  assert.equal(await page.locator('#scene-hit').isVisible(), false)
+  await page.clock.runFor(400)
+  assert.deepEqual(await state(page), atContact)
+  assert.equal(await page.locator('#scene-hit').isVisible(), true)
+  await page.clock.runFor(400)
+  assert.deepEqual(await state(page), atContact)
 }
 
 async function assertTrace(page) {
@@ -291,7 +313,21 @@ async function assertHoldSource() {
   await page.context().close()
 }
 
+async function assertMeasuredGap(recording) {
+  const page = await open({ width: 1440, height: 900 }, false, { location: pathToFileURL(recording).href, webgl: false })
+  const fit = await page.locator('#vent-data').evaluate((data) => JSON.parse(data.textContent).receipts[0].stock.fit)
+  assert.equal(fit.reason, 'violation')
+  assert.equal(fit.metrics.contact, 'clear')
+  const { lower, upper } = fit.metrics.studs[0]
+  assert.ok(lower > 0 && upper < 3)
+  assert.match(await page.locator('#stage-title').textContent(), /[Mm]easured clearance.*below 3 mm/)
+  assert.equal((await state(page)).angle, 0)
+  assert.equal(await button(page, 'Jump to open pose').isVisible(), true)
+  await page.context().close()
+}
+
 try {
+  await assertMeasuredGap(single)
   await assertHoldSource()
   for (const mode of ['webgl', 'disabled', 'lost']) {
     const desktop = await open({ width: 1440, height: 900 }, false, { webgl: mode !== 'disabled' })
@@ -312,6 +348,9 @@ try {
   await assertContact(mobile)
   await assertInstallations(mobile)
   await mobile.context().close()
+  const animated = await open({ width: 390, height: 844 }, true, { reducedMotion: 'no-preference' })
+  await assertAnimatedStop(animated)
+  await animated.context().close()
   assert.deepEqual(failures, [])
 } finally {
   await browser.close()
@@ -348,9 +387,6 @@ await assert.rejects(showcase('--resume', defaultBatch), /Changed workshop membe
 assert.deepEqual(await readFile(source), republished)
 await writeFile(membership, saved)
 
-const brief = join(captures, 'editable.json')
-await copyFile('examples/vent/twin.json', brief)
-const single = published(await showcase('--brief', brief))
 const batch = dirname(single)
 const member = join(batch, '01')
 const before = await report(member)

@@ -375,14 +375,15 @@ function drawShaded() {
 }
 
 function stageCopy() {
-  const metrics = fit()
+  const { metrics, passed, reason } = receipt[variant].fit
   const hit = witness()
   const title = hit ? 'Crank hits the roof mount'
-    : receipt[variant].fit.passed ? 'The crank clears both mounts'
-      : 'The required clearance is unproven'
+    : passed ? 'The crank clears both mounts'
+      : reason === 'violation' ? 'Measured clearance is below 3 mm'
+        : 'The required clearance is unproven'
   $('stage-title').textContent = title
   $('stage-caption').textContent = hit
-    ? 'Stud ' + (hit.stud + 1) + ' contacts the arm at ' + hit.angle.toFixed(2) + '°. Scrub to inspect the blocked turn.'
+    ? 'Contact witness · Stud ' + (hit.stud + 1) + ' at ' + hit.angle.toFixed(2) + '°. Scrub to inspect the blocked turn.'
     : 'Turn the shaft through 30°. The lower rail rises with the sash.'
   $('angle-label').textContent = hit ? 'Interference scrub' : 'Opening angle'
   const earlier = metrics.earlierUncertain
