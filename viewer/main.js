@@ -4,12 +4,12 @@ import {
 import { fixtures } from '../src/fixture.js'
 import { capsule, routes } from '../src/paths.js'
 import { glasshouse } from './conservatory.js'
-import { showEvidence, showPilotEvidence } from './evidence.js'
+import { showEvidence, showPilotEvidence, showWorkflow } from './evidence.js'
 import { checkWalls, exampleWalls, pilotSelection, readProbeInputs } from './pilot.js'
 import { dispose, drawPlan, loadPilotStructure, loadStructure, pilotPlan } from './structure.js'
 
 const $ = (id) => document.getElementById(id)
-const { cases, assets } = JSON.parse($('doorway-data').textContent)
+const { cases, assets, receipt } = JSON.parse($('doorway-data').textContent)
 const walk = $('walk')
 const play = $('play')
 const direction = $('direction')
@@ -155,6 +155,10 @@ function showSelection() {
   for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.variant === variant))
   status.textContent = variant === 'sealed' && route.probe === 'door' ? 'Can you get to the next bay?' :
     route.probe === 'door' ? 'Try the opening in either direction.' : 'The wall should stop this route.'
+  if (receipt) {
+    const buildLabel = buttons.find(({ dataset }) => dataset.variant === variant).textContent
+    $('geometry-heading').textContent = 'Selected geometry · ' + fixture.selectedOptions[0].textContent + ' · ' + buildLabel
+  }
   showEvidence($('evidence-body'), selected, assets)
 }
 
@@ -456,7 +460,31 @@ for (const button of buttons) button.addEventListener('click', () => {
   if (variant === 'missing') probe.value = 'wall'
   select({ autoplay: variant !== 'sealed' })
 })
-$('inspect-evidence').addEventListener('click', () => { $('evidence').open = true })
+const evidence = $('evidence')
+const evidenceSummary = evidence.querySelector('summary')
+if (receipt) {
+  $('evidence-link-label').textContent = 'View workflow'
+  evidenceSummary.textContent = 'View workflow'
+  $('geometry-heading').hidden = false
+  showWorkflow($('workflow-evidence'), receipt, async (entry, link) => {
+    fixture.value = entry.fixture
+    variant = entry.variant
+    probe.value = 'door'
+    direction.value = 'forward'
+    overlay.checked = true
+    walk.scrollIntoView()
+    await select({ autoplay: true })
+    if (document.activeElement === link && !play.disabled) play.focus({ preventScroll: true })
+  })
+}
+$('inspect-evidence').addEventListener('click', (event) => {
+  evidence.open = true
+  if (receipt) {
+    event.preventDefault()
+    evidenceSummary.focus()
+    evidence.scrollIntoView()
+  }
+})
 $('enter-pilot').addEventListener('click', enterPilot)
 $('leave-pilot').addEventListener('click', leavePilot)
 repairPilot.addEventListener('click', () => checkPilot({ repair: true }))

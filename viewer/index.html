@@ -17,7 +17,7 @@
         <h1>The Fern House</h1>
       </div>
       <nav class="mast-actions" aria-label="Viewer mode">
-        <a class="mast-link" id="inspect-evidence" href="#evidence">Inspect evidence <span aria-hidden="true">↓</span></a>
+        <a class="mast-link" id="inspect-evidence" href="#evidence"><span id="evidence-link-label">Inspect evidence</span> <span aria-hidden="true">↓</span></a>
         <button type="button" id="enter-pilot">Check your own doorway</button>
         <button type="button" id="leave-pilot" hidden>Back to walkthrough</button>
         <a class="mast-link" id="choose-walls" href="#visible-wall" hidden>Choose wall files <span aria-hidden="true">↓</span></a>
@@ -116,6 +116,33 @@
       </div>
       <details id="evidence" class="evidence">
         <summary>Inspect evidence</summary>
+        <section id="workflow-evidence" class="workflow-evidence" aria-labelledby="workflow-heading" hidden>
+          <h2 id="workflow-heading">Recorded .orc runs · two injected faults</h2>
+          <p>Recorded command runs on public fixtures.</p>
+          <div class="workflow-examples">
+            <article>
+              <h3>Repair a sealed doorway</h3>
+              <p class="workflow-id">Run <code id="repair-run-id"></code></p>
+              <p>The centered doorway looked open, but the collider blocked the walk. One scripted rebuild opened the passage and kept the adjacent wall solid.</p>
+              <p><strong>Same visible mesh · changed collider</strong></p>
+              <div class="workflow-replay">
+                <a href="#play">Replay sealed <span></span></a>
+                <a href="#play">Replay repaired <span></span></a>
+              </div>
+            </article>
+            <article>
+              <h3>Resume a parallel check</h3>
+              <p class="workflow-id">Run <code id="recovery-run-id"></code></p>
+              <p>A separate run checked two clean scenes in parallel. Once the centered result was saved, the offset check deliberately left out <code id="omitted-field"></code>. The harness resumed the same run and repeated only the incomplete check.</p>
+              <table aria-label="Parallel check attempts">
+                <thead><tr><th scope="col">Scene</th><th scope="col">Before resume</th><th scope="col">After resume</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </article>
+          </div>
+          <div class="downloads"></div>
+        </section>
+        <h2 id="geometry-heading" hidden></h2>
         <div id="evidence-body"></div>
       </details>
       <section id="pilot-evidence" class="evidence pilot-evidence" aria-label="Doorway check results" hidden></section>

@@ -51,6 +51,35 @@ function downloadLink(section, text, filename, content, type) {
   section.append(link)
 }
 
+export function showWorkflow(section, receipt, replay) {
+  const { repair, recovery } = receipt
+  section.querySelector('#repair-run-id').textContent = repair.runId
+  section.querySelector('#recovery-run-id').textContent = recovery.runId
+  section.querySelector('#omitted-field').textContent = recovery.omittedField
+  const links = section.querySelectorAll('.workflow-replay a')
+  for (const [index, entry] of repair.cases.entries()) {
+    const link = links[index]
+    link.querySelector('span').textContent = entry.doorOpen ? 'Clear' : 'Blocked'
+    link.addEventListener('click', (event) => {
+      event.preventDefault()
+      replay(entry, link)
+    })
+  }
+  const attempts = section.querySelector('tbody')
+  for (const { fixture, before, after } of recovery.rows) {
+    const row = attempts.insertRow()
+    const scene = document.createElement('th')
+    scene.scope = 'row'
+    scene.textContent = label(fixture)
+    row.append(scene)
+    row.insertCell().textContent = (before.status === 'completed' ? 'Passed on ' : 'Rejected on ') + before.attempt
+    row.insertCell().textContent = (after.attempt === before.attempt ? 'Kept ' : 'Passed on ') + after.attempt
+  }
+  downloadLink(section.querySelector('.downloads'), 'Download workflow receipt (JSON)', 'doorway-workflow-receipt.json',
+    () => JSON.stringify(receipt, null, 2) + '\n', 'application/json')
+  section.hidden = false
+}
+
 export function showEvidence(body, entry, assets) {
   const { report } = entry
   const { reduction } = report

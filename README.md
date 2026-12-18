@@ -18,7 +18,9 @@ npm run build
 
 Open `runs/doorway/index.html` in a current browser. You can move the single HTML file and open it offline. The first-person view uses WebGL 2. The plan, path checks and JSON download also work without it. Once the dependencies are installed, both the build and playback run locally without agent-orchestration, model access, credentials or network services. The simplifier uses the rectangular face grids of the two public fixtures. Arbitrary meshes, photo reconstruction and general compiler qualification are future work. [Worked examples](examples/compiler.md)
 
-Run `CHROMIUM_PATH=/path/to/chromium npm run test:browser` after the build to verify playback in a local Chromium. The optional `npm run test:orc` uses a separately installed CLI to run the typed rebuild and resume demonstration. [Orchestration walkthrough and CLI setup](examples/orchestration.md)
+Run `CHROMIUM_PATH=/path/to/chromium npm run test:browser` after the build to verify playback in a local Chromium.
+
+The optional `npm run test:orc` uses a separately installed CLI to record a scripted rebuild and a parallel resume. Copy only the printed `runs/doorway/orc-<unique>/index.html` for offline playback. Keep the raw evidence in the private run directory. Open the recorded file and follow **Walk through** → **Show collision** → **Repaired** → **View workflow**. [Orchestration walkthrough and CLI setup](examples/orchestration.md#run-the-orchestration-checks)
 
 ## Check your own doorway offline
 

@@ -10,9 +10,11 @@ import { glbFile, loadWall, writeWall } from './wall.mjs'
 
 const executablePath = process.env.CHROMIUM_PATH
 assert.ok(executablePath, 'Set CHROMIUM_PATH to a local Chromium executable')
+const workflow = process.argv.includes('--workflow')
+const source = workflow ? (await import('./orchestration.mjs')).viewerPath : 'runs/doorway/index.html'
 const captures = await mkdtemp('runs/doorway/browser-')
 const copy = join(captures, 'portable.html')
-await copyFile('runs/doorway/index.html', copy)
+await copyFile(source, copy)
 const url = pathToFileURL(copy).href
 console.log('Browser proof in ' + captures)
 
@@ -228,7 +230,7 @@ async function checkPilotExamples(page, { cases, assets }) {
     await choose(page, 'direction', spec.id === 'centered' ? 'reverse' : 'forward')
     await page.locator('#overlay').uncheck()
     await page.waitForFunction(() => doorway.getState().phase === 'idle')
-    await page.getByRole('link', { name: 'Inspect evidence' }).click()
+    await page.locator('#inspect-evidence').click()
     const before = await state(page)
     await hashes.evaluate((list) => { list.length = 0 })
     await page.getByRole('button', { name: 'Check your own doorway' }).click()
@@ -325,6 +327,89 @@ async function enterPilot(page) {
   await page.locator('#enter-pilot').press('Enter')
   await page.waitForFunction(() => doorway.getState().phase === 'finished')
   assert.equal(await page.locator('#leave-pilot').evaluate((button) => button === document.activeElement), true)
+}
+
+async function checkWorkflow(page, { cases, assets, receipt }, name) {
+  const link = page.locator('#inspect-evidence')
+  const section = page.getByRole('region', { name: /Recorded .*runs/ })
+  const download = page.getByRole('link', { name: /Download workflow receipt/ })
+  if (!workflow) {
+    assert.equal(receipt, undefined)
+    assert.match(await link.textContent(), /Inspect evidence/)
+    await link.press('Enter')
+    assert.equal(await section.count(), 0)
+    assert.equal(await download.count(), 0)
+    return
+  }
+
+  assert.ok(receipt)
+  assert.match(await link.textContent(), /View workflow/)
+  await link.press('Enter')
+  assert.equal(await section.isVisible(), true)
+  await page.keyboard.press('Tab')
+  assert.equal(await page.getByRole('link', { name: /Replay sealed/ }).evaluate((element) =>
+    element === document.activeElement), true)
+  const recorded = await section.innerText()
+  for (const { runId } of [receipt.repair, receipt.recovery]) assert.ok(recorded.includes(runId))
+  assert.match(recorded, /Centered\s+Passed on 1\s+Kept 1/i)
+  assert.match(recorded, /Offset\s+Rejected on 1\s+Passed on 2/i)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width)
+  await section.screenshot({ path: join(captures, name + '-workflow.png') })
+  const pending = page.waitForEvent('download')
+  await download.press('Enter')
+  const receiptFile = await pending
+  assert.equal(receiptFile.suggestedFilename(), 'doorway-workflow-receipt.json')
+  assert.deepEqual(JSON.parse(await readFile(await receiptFile.path(), 'utf8')), receipt)
+
+  const geometry = page.getByRole('heading', { name: /Selected geometry/ })
+  await page.getByRole('button', { name: 'Missing wall' }).click()
+  await page.waitForFunction(() => doorway.getState().phase === 'finished')
+  assert.match(await geometry.innerText(), /Centered.*Missing wall/i)
+  assert.equal(await section.innerText(), recorded)
+  await choose(page, 'fixture', 'offset')
+  await choose(page, 'direction', 'reverse')
+  await waitIdle(page)
+  assert.match(await geometry.innerText(), /Offset.*Missing wall/i)
+  assert.equal(await section.innerText(), recorded)
+  const before = await state(page)
+  await enterPilot(page)
+  assert.equal(await link.isVisible(), false)
+  assert.equal(await section.isVisible(), false)
+  assert.equal(await download.count(), 0)
+  assert.equal(await page.getByRole('link', { name: /Replay sealed|Replay repaired/ }).count(), 0)
+  const local = cases.find(({ fixture, variant }) => fixture === 'offset' && variant === 'clean')
+  await pickCollision(page, localFile('local.glb', Buffer.from(assets[local.assets.collision], 'base64')))
+  await check(page)
+  await waitIdle(page)
+  const report = await downloadChecks(page)
+  assert.equal(report.exports.collision.source.kind, 'local')
+  assert.equal(report.receipt, undefined)
+  for (const { runId } of [receipt.repair, receipt.recovery]) assert.ok(!JSON.stringify(report).includes(runId))
+  await page.locator('#leave-pilot').press('Enter')
+  await waitIdle(page)
+  const restored = await state(page)
+  for (const key of ['fixture', 'variant', 'probe', 'direction', 'overlay']) assert.equal(restored[key], before[key])
+  assert.equal(await section.innerText(), recorded)
+  assert.equal(await download.isVisible(), true)
+
+  for (const [caption, variant] of [['Replay sealed', 'sealed'], ['Replay repaired', 'clean']]) {
+    const action = page.getByRole('link', { name: new RegExp(caption) })
+    await section.evaluate((element) => element.scrollIntoView())
+    await action.scrollIntoViewIfNeeded()
+    assert.ok(await page.locator('#walk').evaluate((element) => element.getBoundingClientRect().bottom < 0))
+    await action.press('Enter')
+    await page.waitForFunction(() => doorway.getState().phase === 'finished')
+    const entry = cases.find((entry) => entry.fixture === 'centered' && entry.variant === variant)
+    const route = entry.report.exports.collision.routes.find(({ probe, direction }) =>
+      probe === 'door' && direction === 'forward')
+    assertRoute(await state(page), entry, route, 'finished', route.firstContact ?? route.end)
+    assert.equal(await page.locator('#play').evaluate((element) => element === document.activeElement), true)
+    await page.waitForFunction(() => {
+      const { top, bottom } = document.querySelector('#walk').getBoundingClientRect()
+      return top >= 0 && bottom <= innerHeight
+    })
+  }
+  console.log('Verified offline workflow receipt, replay and local mode at ' + name + ' width')
 }
 
 async function checkPublicFiles(page, { cases, assets }) {
@@ -650,6 +735,7 @@ try {
   await captureViewport(desktop, 'desktop')
   const data = JSON.parse(await desktop.locator('#doorway-data').textContent())
   const { cases } = data
+  await checkWorkflow(desktop, data, 'desktop')
   await checkPilotExamples(desktop, data)
   await checkInvalidExample(desktop)
   const walls = await localExports()
@@ -676,7 +762,7 @@ try {
   const mobile = await open({ width: 390, height: 844 }, true)
   await captureViewport(mobile, 'mobile')
   await mobile.setViewportSize({ width: 320, height: 844 })
-  await mobile.locator('#evidence summary').click()
+  await checkWorkflow(mobile, data, 'mobile')
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth), 320)
   await mobile.screenshot({ path: join(captures, 'mobile-evidence.png'), fullPage: true })
   await mobile.getByRole('button', { name: 'Check your own doorway' }).click()
