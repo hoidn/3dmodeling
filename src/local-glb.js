@@ -219,6 +219,12 @@ function preflight(bytes) {
   checkGraph(document, nodes, meshes)
 }
 
+function stripExtras(value) {
+  if (!value || typeof value !== 'object') return
+  delete value.extras
+  Object.values(value).forEach(stripExtras)
+}
+
 function extractTriangles(scene) {
   scene.updateMatrixWorld(true)
   const point = new Vector3()
@@ -252,7 +258,13 @@ export async function readWall(file) {
     reject(`GLB validation failed (${code}): ${message}`)
   }
   const manager = new LoadingManager().setURLModifier(() => reject('External and data URIs are unsupported'))
-  const { scene } = await new GLTFLoader(manager).parseAsync(bytes.buffer, '')
+  const loader = new GLTFLoader(manager)
+  // Shared mesh clones deep-copy userData, so drop extras before the loader builds them.
+  loader.register(({ json }) => ({
+    name: 'doorwayGeometryOnly',
+    beforeRoot: () => stripExtras(json),
+  }))
+  const { scene } = await loader.parseAsync(bytes.buffer, '')
   const triangles = extractTriangles(scene)
   const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes))
   const sha256 = Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')

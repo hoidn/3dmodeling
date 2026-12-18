@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { Mesh } from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { readWall } from '../src/local-glb.js'
 import { glbFile, makeWallScene } from './wall.mjs'
@@ -56,6 +57,27 @@ test('reads indexed and unindexed world triangles and hashes the exact source by
   }
   const bytes = await new GLTFExporter().parseAsync(makeWallScene(), { binary: true })
   assert.equal((await readWall(new File([bytes], 'wall-with-normals-and-uvs.glb'))).triangles.length, 36)
+})
+
+test('shared mesh copies drop extras while geometry and the source hash are preserved', async (t) => {
+  const copiedExtras = []
+  const copy = Mesh.prototype.copy
+  t.mock.method(Mesh.prototype, 'copy', function (source, recursive) {
+    copiedExtras.push(Object.hasOwn(source.userData, 'artist') || Object.hasOwn(source.geometry.userData, 'artist'))
+    return copy.call(this, source, recursive)
+  })
+  const file = changed((gltf) => {
+    const [mesh] = gltf.meshes
+    mesh.extras = { artist: { note: 'Shared mesh metadata' } }
+    mesh.primitives[0].extras = { artist: { note: 'Primitive metadata' } }
+    gltf.nodes.push({ mesh: 0, translation: [2, 0, 0] })
+    gltf.scenes[0].nodes.push(1)
+  })
+  const { triangles, sha256 } = await readWall(file)
+  assert.ok(copiedExtras.length > 0, 'Expected the loader to clone the reused mesh')
+  assert.ok(!copiedExtras.includes(true), 'GLB extras reached shared mesh copies')
+  assert.deepEqual(triangles.map(({ triangle }) => triangle.a.x).sort(), [0, 2])
+  assert.equal(sha256, createHash('sha256').update(Buffer.from(await file.arrayBuffer())).digest('hex'))
 })
 
 test('accepts a 4 MiB file and refuses an oversized selection before reading', async () => {
