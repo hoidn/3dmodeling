@@ -1,0 +1,35 @@
+{
+  "$schema": "workflow-command-boundaries.v1",
+  "shared_closure": [
+    "workflows/vent/tool.mjs",
+    "src/vent/artifacts.js",
+    "src/vent/brief.js",
+    "src/vent/build.js",
+    "src/vent/decode.js",
+    "src/vent/fit.js",
+    "src/vent/glb.js",
+    "src/vent/motion.js",
+    "src/vent/route.js",
+    "src/vent/triangles.js",
+    "src/vent/tube.js",
+    "package.json",
+    "package-lock.json",
+    "node_modules/gltf-validator/package.json",
+    "node_modules/gltf-validator/index.js",
+    "node_modules/gltf-validator/gltf_validator.dart.js",
+    "node_modules/three/package.json",
+    "node_modules/three/build/three.core.js",
+    "node_modules/three/build/three.module.js",
+    "node_modules/three/examples/jsm/exporters/GLTFExporter.js",
+    "node_modules/three/examples/jsm/geometries/RoundedBoxGeometry.js",
+    "node_modules/three/examples/jsm/loaders/GLTFLoader.js",
+    "node_modules/three/examples/jsm/utils/BufferGeometryUtils.js",
+    "node_modules/three/examples/jsm/utils/SkeletonUtils.js"
+  ],
+  "commands": {
+    "export_stock": { "stable_command": ["node"] },
+    "inspect": { "stable_command": ["node"] },
+    "repair": { "stable_command": ["node"] },
+    "export_revision": { "stable_command": ["node"] }
+  }
+}

@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { readdir, realpath, rename, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { promisify } from 'node:util'
+import {
+  checkDirectory, checkedDirectory, manifest, prepare, readArtifact, readPrivate, recipe, root, sha256, source,
+} from './artifacts.js'
+import { validateBrief } from './brief.js'
+
+const exec = promisify(execFile)
+const { ORCHESTRATOR_CLI: cli, ORCHESTRATOR_PYTHON: python } = process.env
+const prefix = python && !cli ? ['-m', 'orchestrator'] : []
+const entry = [source, '--entry-workflow', 'vent::build', '--source-root', dirname(source),
+  '--command-boundaries-file', manifest]
+const flags = ['--no-chat', '--max-retries', '0']
+const json = async (path) => JSON.parse(await readPrivate(path))
+const save = (path, value) => writeFile(path, JSON.stringify(value), { flag: 'wx', mode: 0o600 })
+
+function orc(...args) {
+  assert.equal(process.cwd(), root, 'Run the vent workshop from the checkout root')
+  return exec(cli ?? (python || 'orchestrator'), [...prefix, ...args], {
+    env: { ...process.env, PATH: dirname(process.execPath) + ':' + process.env.PATH },
+    timeout: 120000, maxBuffer: 4 * 1024 * 1024,
+  })
+}
+
+async function launchFor(directory, value, runId) {
+  checkDirectory(directory)
+  const brief = validateBrief(value)
+  const inputs = await recipe()
+  const job = { brief, brief_sha: sha256(JSON.stringify(brief)), recipe_sha: sha256(JSON.stringify(inputs)),
+    directory, script: join(root, 'workflows/vent/tool.mjs') }
+  const { program_digest: programDigest } = JSON.parse((await orc('compile', ...entry)).stdout)
+  assert.match(programDigest, /^sha256:[a-f0-9]{64}$/)
+  return { root, job, programDigest, ...inputs, runId }
+}
+
+async function runIdAt(directory) {
+  const state = await checkedDirectory(join(directory, 'state'))
+  const entries = await readdir(state, { withFileTypes: true })
+  assert.ok(entries.every((entry) => !entry.isSymbolicLink()), 'Unexpected link in state directory')
+  const ids = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  assert.ok(ids.length <= 1, 'Ambiguous run directory')
+  if (ids.length) assert.match(ids[0], /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/)
+  return ids[0]
+}
+
+export async function report(directory) {
+  checkDirectory(directory)
+  const { runId } = await json(join(directory, 'launch.json'))
+  assert.ok(runId, 'No bound vent run')
+  assert.equal(await runIdAt(directory), runId, 'Unexpected run ID')
+  const state = join(directory, 'state')
+  const result = await orc('report', '--runs-root', state, '--run-id', runId, '--format', 'json')
+  const trace = JSON.parse(result.stdout)
+  assert.equal(trace.run.run_id, runId)
+  assert.equal(resolve(trace.run.run_root), resolve(state, runId))
+  return trace
+}
+
+export async function checkedLaunch(directory, trace) {
+  checkDirectory(directory)
+  const launch = await json(join(directory, 'launch.json'))
+  const inputs = await json(join(directory, 'inputs.json'))
+  assert.deepEqual(inputs, { job: launch.job }, 'Changed launch inputs')
+  const { run } = trace
+  assert.deepEqual(launch, await launchFor(directory, launch.job.brief, run.run_id), 'Changed vent launch')
+  assert.equal(resolve(run.run_root), resolve(directory, 'state', launch.runId))
+  assert.equal(run.workflow_file, source)
+  assert.deepEqual(run.bound_inputs, inputs)
+  assert.equal(run.workflow_checksum, 'sha256:' + launch.sourceSha)
+  assert.ok(!Object.hasOwn(run, 'programs'), 'Rebased vent run')
+  const header = await json(join(directory, 'state', launch.runId, 'run.json'))
+  assert.equal(header.program_digest, launch.programDigest)
+  assert.equal(header.workflow_file, source)
+  assert.equal(header.resume_request.input_file, join(directory, 'inputs.json'))
+  assert.equal(header.resume_request.command_boundaries_path, manifest)
+  assert.deepEqual(Object.keys(header.interpreters), ['node'])
+  const { path, digest } = header.interpreters.node
+  assert.ok(isAbsolute(path))
+  assert.equal(await realpath(path), launch.node.path)
+  assert.equal(digest, 'sha256:' + launch.node.digest)
+  return launch
+}
+
+function completed(trace) {
+  assert.equal(trace.run.status, 'completed')
+  const outcome = trace.run.workflow_outputs
+  assert.ok(['release', 'hold'].includes(outcome.decision), 'Invalid vent outcome: ' + outcome.reason)
+  return trace
+}
+
+export async function record(directory, brief) {
+  const launch = await launchFor(directory, brief, null)
+  await prepare(directory)
+  assert.equal(await runIdAt(directory), undefined, 'Run already exists')
+  const input = join(directory, 'inputs.json')
+  const file = join(directory, 'launch.json')
+  await save(input, { job: launch.job })
+  await save(file, launch)
+  const run = orc('run', ...entry, '--input-file', input, '--state-dir', join(directory, 'state'), ...flags)
+  const finished = run.then(() => true, () => true)
+  // Pin the ID during the run, including when a later effect fails.
+  while (!launch.runId) {
+    const done = await Promise.race([finished, delay(100)])
+    launch.runId = await runIdAt(directory)
+    if (done) break
+  }
+  if (launch.runId) {
+    await save(file + '.tmp', launch)
+    await rename(file + '.tmp', file)
+  }
+  await run
+  return completed(await report(directory))
+}
+
+async function checkCommitted(directory, step) {
+  const { value, call } = step
+  const slot = {
+    export_stock: 'stock', export_revision: 'revision', repair: 'repair',
+    inspect: (value.route_sha ? 'revision/' : 'stock/') + value.role,
+  }[call.command]
+  const ref = value.glb ?? value.measurement ?? value.evidence
+  await readArtifact(directory, slot, ref)
+  const bundle = await readPrivate(join(dirname(ref.path), 'bundle.json'))
+  assert.equal('sha256:' + sha256(bundle), step.result_digest, 'Changed command bundle digest')
+  assert.deepEqual(JSON.parse(bundle), value)
+}
+
+export async function resume(directory) {
+  const trace = await report(directory)
+  const { runId } = await checkedLaunch(directory, trace)
+  for (const step of trace.steps) {
+    if (step.status === 'completed') await checkCommitted(directory, step)
+  }
+  if (trace.run.status === 'completed') return completed(trace)
+  await orc('resume', runId, '--state-dir', join(directory, 'state'), ...flags)
+  return completed(await report(directory))
+}
