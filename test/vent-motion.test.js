@@ -119,6 +119,37 @@ test('stored triangle budget', async () => {
   assert.equal(result.metrics.instancedTriangles, 15001)
 })
 
+test('unreferenced positions cannot stand in for rendered surfaces', async () => {
+  for (const name of ['Rail', 'Frame', 'Sash', 'Glass']) {
+    const bytes = mutateGLB(stock, ({ primitive, read, write }) => {
+      const index = primitive(name).indices
+      write(index, read(index).slice(0, 3))
+    })
+    await valid(bytes)
+    const measured = await motion(bytes, brief)
+    assert.equal(measured.reason, 'motion-quality', name)
+    assert.ok(measured.metrics.issues.includes(name + '-surface'))
+    assert.equal(measured.metrics.dimensions[name], undefined)
+    assert.deepEqual(measured.metrics.poses, [])
+  }
+})
+
+test('only the axle outboard rim can have open surface edges', async () => {
+  for (const name of ['Rail', 'Axle']) {
+    const bytes = mutateGLB(stock, ({ primitive, read, write }) => {
+      const index = primitive(name).indices
+      const faces = read(index)
+      const kept = faces.slice(3)
+      assert.equal(new Set(kept).size, new Set(faces).size)
+      write(index, kept)
+    })
+    await valid(bytes)
+    const measured = await motion(bytes, brief)
+    assert.equal(measured.reason, 'motion-quality', name)
+    assert.ok(measured.metrics.issues.includes(name + '-surface'))
+  }
+})
+
 test('tube integrity', async () => {
   const thin = mutateGLB(stock, ({ positions }) => positions('Arm', (values) => {
     for (let i = 0; i < 48; i++) {

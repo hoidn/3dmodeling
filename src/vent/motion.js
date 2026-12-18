@@ -13,6 +13,38 @@ const near = (actual, expected) => Math.abs(actual - expected) <= dimensionToler
 const nearPoint = (point, expected) => point.toArray().every((value, i) => near(value, expected[i]))
 const result = (reason, metrics) => ({ passed: reason === 'pass', reason, metrics })
 
+function axleRim(edges, points) {
+  if (edges.length !== 24 || edges.some((edge) => edge.some((i) => points[i].x !== 625))) return false
+  const next = new Map(edges)
+  if (next.size !== edges.length) return false
+  const [[start]] = edges
+  let vertex = start
+  do {
+    const successor = next.get(vertex)
+    if (successor === undefined) return false
+    next.delete(vertex)
+    vertex = successor
+  } while (vertex !== start)
+  return next.size === 0
+}
+
+function surfaceTopology(mesh, points) {
+  const indices = mesh.geometry.index.array
+  if (new Set(indices).size !== points.length) return false
+  const edges = new Map()
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = indices.subarray(i, i + 3)
+    for (const [from, to] of [[a, b], [b, c], [c, a]]) {
+      const key = Math.min(from, to) * points.length + Math.max(from, to)
+      if (!edges.has(key)) edges.set(key, [from, to])
+      else if (edges.get(key)?.[0] === to) edges.set(key, null)
+      else return false
+    }
+  }
+  const boundary = [...edges.values()].filter(Boolean)
+  return boundary.length === 0 || (mesh.name === 'Axle' && axleRim(boundary, points))
+}
+
 function surface(mesh) {
   const { attributes, index } = mesh.geometry
   const points = meshPoints(mesh)
@@ -28,7 +60,7 @@ function surface(mesh) {
     ab.subVectors(points[b], points[a]).cross(ac.subVectors(points[c], points[a]))
     if (ab.lengthSq() <= 1e-16 || ab.dot(sum.copy(normals[a]).add(normals[b]).add(normals[c])) <= 0) return false
   }
-  return true
+  return surfaceTopology(mesh, points)
 }
 
 function finish(mesh) {
@@ -47,10 +79,11 @@ function bearingCentre(mesh, points, bounds) {
   return nearPoint(centre, [expectedX, 0, 0]) && near(bounds.max.x - bounds.min.x, 80)
 }
 
-function dimensions(parts) {
+function dimensions(parts, admitted) {
   const measures = {}
   const issues = []
   for (const name of ['Frame', 'BearingL', 'BearingR', 'Rail', 'Axle', 'Hub', 'Grip']) {
+    if (!admitted.has(name)) continue
     const points = meshPoints(parts[name], true)
     const bounds = new Box3().setFromPoints(points)
     const centre = bounds.getCenter(new Vector3())
@@ -188,15 +221,18 @@ function precheck(decoded) {
 function quality(decoded, brief, stations, metrics) {
   const { parts } = decoded
   const issues = []
+  const admitted = new Set()
   for (const name of [...fixed, ...moving]) {
-    if (!surface(parts[name])) issues.push(name + '-surface')
+    if (surface(parts[name])) admitted.add(name)
+    else issues.push(name + '-surface')
     if (!finish(parts[name])) issues.push(name + '-finish')
   }
-  const { measures, issues: badDimensions } = dimensions(parts)
-  const tube = measureTube(parts, brief.blank, stations)
+  const { measures, issues: badDimensions } = dimensions(parts, admitted)
+  const tube = ['Arm', 'Hub', 'Grip'].every((name) => admitted.has(name))
+    ? measureTube(parts, brief.blank, stations) : null
   issues.push(...badDimensions)
-  if (tube.issue) issues.push(tube.issue)
-  const poses = issues.some((issue) => issue.endsWith('-surface')) ? [] : sweep(decoded)
+  if (tube?.issue) issues.push(tube.issue)
+  const poses = admitted.size === fixed.length + moving.length ? sweep(decoded) : []
   if (poses.some(({ angle, actualAngle, error, stationary, contacts }) =>
     Math.abs(angle - actualAngle) > 0.001 || error > 2 || !stationary ||
     contacts.some(({ kind }) => kind !== 'allowed'))) issues.push('pose')
