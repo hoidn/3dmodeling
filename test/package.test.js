@@ -20,7 +20,11 @@ test('the movable viewer embeds the report and the exact measured GLBs for every
 
   assert.doesNotMatch(html, /<(?:script|link)\b[^>]*(?:src|href)=/)
   assert.match(html, /<style>[\s\S]+<\/style>/)
-  assert.match(html, /@license[\s\S]+MIT License/)
+  const [, licenses] = html.match(/<template id="doorway-licenses">([^<]+)<\/template>/) ?? []
+  const sources = await Promise.all(['three/LICENSE', 'gltf-validator/LICENSE', 'gltf-validator/NOTICES']
+    .map((name) => readFile(new URL('../node_modules/' + name, import.meta.url), 'utf8')))
+  const licenseText = licenses?.replaceAll('&lt;', '<').replaceAll('&amp;', '&')
+  for (const source of sources) assert.ok(licenseText?.includes(source), 'Missing complete inline license or notices')
   const [, json] = html.match(/<script id="doorway-data" type="application\/json">([^<]+)<\/script>/)
   const { cases, assets } = JSON.parse(json)
   assert.equal(cases.length, 6)

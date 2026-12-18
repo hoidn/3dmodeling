@@ -56,3 +56,21 @@ export async function loadWall(file) {
   const { scene } = await new GLTFLoader().parseAsync(bytes.buffer, '')
   return scene
 }
+
+export function glbFile(document, binary, name = 'wall.glb') {
+  const json = Buffer.from(typeof document === 'string' ? document : JSON.stringify(document))
+  const jsonLength = Math.ceil(json.length / 4) * 4
+  const binLength = Math.ceil(binary.length / 4) * 4
+  const bytes = Buffer.alloc(28 + jsonLength + binLength)
+  bytes.write('glTF')
+  bytes.writeUInt32LE(2, 4)
+  bytes.writeUInt32LE(bytes.length, 8)
+  bytes.writeUInt32LE(jsonLength, 12)
+  bytes.write('JSON', 16)
+  bytes.fill(0x20, 20, 20 + jsonLength)
+  json.copy(bytes, 20)
+  bytes.writeUInt32LE(binLength, 20 + jsonLength)
+  bytes.write('BIN\0', 24 + jsonLength)
+  bytes.set(binary, 28 + jsonLength)
+  return new File([bytes], name)
+}
