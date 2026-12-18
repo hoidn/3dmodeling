@@ -133,14 +133,18 @@ function connectRings(indices, first, second, count) {
   }
 }
 
-function armGeometry(stations) {
+function finiteStationAt(stations, i) {
+  const point = stations[i]
+  return Object.hasOwn(stations, i) && Array.isArray(point) && point.length === 3
+    && Object.hasOwn(point, 0) && Number.isFinite(point[0])
+    && Object.hasOwn(point, 1) && Number.isFinite(point[1])
+    && Object.hasOwn(point, 2) && Number.isFinite(point[2])
+}
+
+function checkArmStations(stations) {
   if (!Array.isArray(stations) || stations.length < 2) throw new TypeError('arm stations must be finite [s, h, tangentDegrees] triples')
   for (let i = 0; i < stations.length; i++) {
-    const point = stations[i]
-    if (!Object.hasOwn(stations, i) || !Array.isArray(point) || point.length !== 3
-        || !Object.hasOwn(point, 0) || !Number.isFinite(point[0])
-        || !Object.hasOwn(point, 1) || !Number.isFinite(point[1])
-        || !Object.hasOwn(point, 2) || !Number.isFinite(point[2])) {
+    if (!finiteStationAt(stations, i)) {
       throw new TypeError('arm stations must be finite [s, h, tangentDegrees] triples')
     }
   }
@@ -149,7 +153,10 @@ function armGeometry(stations) {
       || stations.some((point, i) => i > 0 && point[0] <= stations[i - 1][0])) {
     throw new RangeError('arm stations must increase from the hub to the grip')
   }
+}
 
+function armGeometry(stations) {
+  checkArmStations(stations)
   const positions = []
   const indices = []
   for (const station of stations) positions.push(...tubePoints(station).flat())

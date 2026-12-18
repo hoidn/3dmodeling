@@ -63,9 +63,13 @@ function surface(mesh) {
   return surfaceTopology(mesh, points)
 }
 
+function standardFinish({ isMeshStandardMaterial, color, roughness }) {
+  return isMeshStandardMaterial && color.getHex() !== 0 && !(roughness <= 0 || roughness > 1)
+}
+
 function finish(mesh) {
-  const { color, opacity, transparent, metalness, roughness, isMeshStandardMaterial, vertexColors } = mesh.material
-  if (!isMeshStandardMaterial || color.getHex() === 0 || roughness <= 0 || roughness > 1) return false
+  const { opacity, transparent, metalness, vertexColors } = mesh.material
+  if (!standardFinish(mesh.material)) return false
   if (mesh.name === 'Glass') return transparent && opacity > 0 && opacity < 1 && metalness < 0.2
   return !transparent && opacity === 1 && vertexColors &&
     (mesh.name === 'Grip' ? metalness < 0.2 : metalness >= 0.4)
@@ -94,10 +98,14 @@ function dimensions(parts, admitted) {
   return { measures, issues }
 }
 
+function frameBoundsMatch({ min, max }) {
+  return near(min.x, -600) && near(max.x, 600) && near(min.z, -850) && near(max.z, 50)
+}
+
 function dimensionIsValid(mesh, points, bounds, centre, size) {
   switch (mesh.name) {
     case 'Frame':
-      return near(bounds.min.x, -600) && near(bounds.max.x, 600) && near(bounds.min.z, -850) && near(bounds.max.z, 50)
+      return frameBoundsMatch(bounds)
     case 'BearingL':
     case 'BearingR':
       return bearingCentre(mesh, points, bounds)

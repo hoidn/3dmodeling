@@ -29,6 +29,14 @@ function offset(value) {
   return value
 }
 
+function embeddedBinLength(word, jsonEnd, fileLength) {
+  const binLength = word(jsonEnd)
+  if (binLength % 4 || jsonEnd + 8 + binLength !== fileLength || word(jsonEnd + 4) !== 0x004e4942) {
+    reject('Invalid embedded BIN chunk')
+  }
+  return binLength
+}
+
 function chunks(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 28 || bytes.length > 16 * 1024 * 1024) {
     reject('Expected GLB bytes within the 16 MiB file limit')
@@ -38,12 +46,16 @@ function chunks(bytes) {
   if (word(0) !== 0x46546c67 || word(4) !== 2 || word(8) !== bytes.length) reject('Invalid GLB 2 header')
   const jsonEnd = 20 + word(12)
   if (jsonEnd % 4 || jsonEnd + 8 > bytes.length || word(16) !== 0x4e4f534a) reject('Invalid JSON chunk')
-  const binLength = word(jsonEnd)
-  if (binLength % 4 || jsonEnd + 8 + binLength !== bytes.length || word(jsonEnd + 4) !== 0x004e4942) {
-    reject('Invalid embedded BIN chunk')
-  }
+  const binLength = embeddedBinLength(word, jsonEnd, bytes.length)
   const json = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(20, jsonEnd))
   return { document: object(JSON.parse(json)), data: new DataView(bytes.buffer, bytes.byteOffset + jsonEnd + 8, binLength) }
+}
+
+function hasExtensions(key, value) {
+  if (key !== 'extensions' && key !== 'extensionsUsed' && key !== 'extensionsRequired') return false
+  const names = key === 'extensions' ? Object.keys(object(value)) : list(value, 'extension names')
+  if (names.some((name) => resourceExtensions.has(name))) reject('Resource-bearing extension')
+  return names.length > 0
 }
 
 function scanJSON(document) {
@@ -56,11 +68,7 @@ function scanJSON(document) {
     if (depth > 64) reject('JSON exceeds 64 levels')
     for (const [key, child] of Object.entries(value)) {
       if (key === 'uri' || key === '__proto__') reject('Forbidden JSON property ' + key)
-      if (key === 'extensions' || key === 'extensionsUsed' || key === 'extensionsRequired') {
-        const names = key === 'extensions' ? Object.keys(object(child)) : list(child, 'extension names')
-        if (names.some((name) => resourceExtensions.has(name))) reject('Resource-bearing extension')
-        extensions ||= names.length > 0
-      }
+      if (hasExtensions(key, child)) extensions = true
       pending.push([child, depth + 1])
     }
   }
@@ -80,11 +88,16 @@ function bufferViews(document, data) {
   })
 }
 
-function reader(data, view, entry, tightlyPacked = false) {
-  const { componentType, type, count, byteOffset = 0 } = entry
+function accessorShape(componentType, type, count) {
   const width = sizes[componentType]
   const [columns, rows] = shapes[type] ?? []
   if (!width || !rows || !Number.isSafeInteger(count) || count < 1) reject('Invalid accessor type or count')
+  return { width, columns, rows }
+}
+
+function reader(data, view, entry, tightlyPacked = false) {
+  const { componentType, type, count, byteOffset = 0 } = entry
+  const { width, columns, rows } = accessorShape(componentType, type, count)
   const column = columns === 1 ? rows * width : Math.ceil(rows * width / 4) * 4
   const stride = tightlyPacked ? columns * column : view.byteStride ?? columns * column
   const start = view.byteOffset + offset(byteOffset)

@@ -28,12 +28,15 @@ function better(candidate, current) {
     (Math.abs(candidate.cost - current.cost) <= 1e-9 && lexicographic(candidate.heights, current.heights) < 0)
 }
 
+function finitePathPoint(point) {
+  return Array.isArray(point) && point.length === 2 && Number.isFinite(point[0]) && Number.isFinite(point[1])
+}
+
 function simplify(points) {
   if (!Array.isArray(points) || points.length < 2) return null
   const result = []
   for (const point of points) {
-    if (!Array.isArray(point) || point.length !== 2 ||
-        !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null
+    if (!finitePathPoint(point)) return null
     if (result.length && point[0] <= result.at(-1)[0]) return null
     result.push([...point])
     while (result.length >= 3) {

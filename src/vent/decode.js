@@ -128,6 +128,14 @@ function rawPremise({ document, handles, extensions }, graph, counts) {
   return null
 }
 
+function renderable(node) {
+  return node.isMesh || node.isLine || node.isPoints
+}
+
+function matchesIndexedPrimitive(node, association, entry) {
+  return node.isMesh && association?.primitives === 0 && entry?.node.mesh === association?.meshes && node.geometry.index
+}
+
 function admittedParts(scene, associations, graph, counts) {
   const parts = {}
   const primitives = new Set()
@@ -142,10 +150,9 @@ function admittedParts(scene, associations, graph, counts) {
       if (node.name !== entry.node.name || parent !== entry.parent || Object.hasOwn(parts, node.name)) valid = false
       parts[node.name] = node
     }
-    if (!node.isMesh && !node.isLine && !node.isPoints) return
+    if (!renderable(node)) return
     const key = association && association.meshes + ':' + association.primitives
-    if (!node.isMesh || association?.primitives !== 0 || entry?.node.mesh !== association?.meshes ||
-        !node.geometry.index || primitives.has(key)) valid = false
+    if (!matchesIndexedPrimitive(node, association, entry) || primitives.has(key)) valid = false
     primitives.add(key)
     instancedTriangles += (node.geometry.index?.count ?? 0) / 3
   })
