@@ -1,5 +1,6 @@
 import { AnimationMixer, LoopOnce, Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mountScene } from './scene.js'
 
 const $ = (id) => document.getElementById(id)
 const { receipts, assets } = JSON.parse($('vent-data').textContent)
@@ -11,6 +12,11 @@ const cache = new Map()
 const presets = [...document.querySelectorAll('button[data-angle]')]
 const viewNames = ['elevation', 'end-view', 'gap-plot']
 const contexts = Object.fromEntries(viewNames.map((name) => [name, $(name).getContext('2d')]))
+const shadedCanvas = $('workshop-scene')
+const elevation = $('elevation').closest('figure')
+let shaded = mountScene(shadedCanvas)
+elevation.hidden = Boolean(shaded)
+$('wide-view').hidden = !shaded
 const names = ['Twin mounts', 'Clear mounts', 'Narrow blank']
 const outcomes = {
   'revision-pass': ['Release · revised arm', 'Both inspections passed on the revised export.'],
@@ -59,11 +65,14 @@ async function loadPlayer(digest) {
   action.clampWhenFinished = true
   action.play()
   const rail = scene.getObjectByName('Rail')
+  const arm = scene.getObjectByName('Arm')
   rail.geometry.computeBoundingBox()
+  arm.geometry.computeBoundingBox()
   return {
     scene, mixer, action, rail,
     railCentre: rail.geometry.boundingBox.getCenter(new Vector3()),
     shaft: scene.getObjectByName('Shaft'),
+    armBounds: arm.geometry.boundingBox,
     end: project(scene, ['Hub', 'Arm', 'Grip']),
     moving: project(scene, ['Sash', 'Glass', 'Rail']),
     fixed: project(scene, ['Frame', 'BearingR']),
@@ -149,11 +158,12 @@ function fillParts(ctx, parts, colors) {
   })
 }
 
-function stockOutline(ctx, path, scale) {
+function stockOutline(ctx, bounds, scale) {
+  const { min, max } = bounds
   ctx.strokeStyle = '#987642'
   ctx.setLineDash([3 / scale, 2 / scale])
   ctx.lineWidth = 1 / scale
-  ctx.stroke(path)
+  ctx.strokeRect(-max.z * 1000, -max.y * 1000, (max.z - min.z) * 1000, (max.y - min.y) * 1000)
   ctx.setLineDash([])
 }
 
@@ -243,8 +253,8 @@ function drawEnd() {
   const lowest = Math.min(-Math.max(36, receipt.revision ? receipt.brief.blank + 8 : 0),
     ...centres.map(([, h]) => h - 10))
   const highest = 216
-  const scale = Math.min((width - 26) / 385, (height - 28) / (highest - lowest))
-  const originX = (width - 292 * scale) / 2
+  const scale = Math.min((width - 48) / 410, (height - 24) / (highest - lowest))
+  const originX = Math.max(50 + 36 * scale, (width - 292 * scale) / 2)
   const originY = (height - (highest - lowest) * scale) / 2 + highest * scale
   const x = (s) => originX + scale * s
   const y = (h) => originY - scale * h
@@ -256,12 +266,13 @@ function drawEnd() {
   ctx.translate(originX, originY)
   ctx.scale(scale, scale)
   ctx.rotate(-rotation(model))
-  if (variant === 'revision' && showOutline) stockOutline(ctx, stockModel.end[1], scale)
+  if (variant === 'revision' && showOutline) stockOutline(ctx, stockModel.armBounds, scale)
   fillParts(ctx, model.end, ['#a9834c', '#2c5947', '#62472e'])
   ctx.restore()
   centres.forEach(([s, h], index) => {
-    const labelY = index === 0 ? height - 11 : 16
-    drawStud(ctx, x(s), y(h), 10 * scale, index, atContact && hit.stud === index, labelY)
+    const py = y(h)
+    const labelY = index === 0 ? height - 13 : 17
+    drawStud(ctx, x(s), py, 10 * scale, index, atContact && hit.stud === index, labelY)
   })
   if (atContact) markContact(ctx, hit, x, y)
   const shaftEdge = x(-36)
@@ -341,11 +352,26 @@ function drawPose() {
   $('angle').value = angle
   $('angle').setAttribute('aria-valuetext', angle.toFixed(3) + ' degrees, ' + leg)
   $('pose').value = angle.toFixed(2) + '° · ' + leg
-  $('lift').textContent = lift.toFixed(0) + ' mm'
-  drawElevation()
+  $('lift').textContent = $('scene-lift').textContent = lift.toFixed(0) + ' mm'
+  if (shaded) drawShaded()
+  else drawElevation()
   drawEnd()
   drawPlot()
   gapsAtPose()
+}
+
+function drawShaded() {
+  const hit = witness()
+  const contact = hit && Math.abs(angle - hit.angle) < 1e-6 ? hit : null
+  $('scene-hit').hidden = !contact
+  if (contact) $('scene-hit').textContent = 'Stud ' + (contact.stud + 1) + ' contact'
+  shadedCanvas.setAttribute('aria-label', contact
+    ? 'Shaded vent at contact with stud ' + (contact.stud + 1)
+    : 'Shaded vent and fixed roof mounts')
+  shaded.draw({
+    studs: receipt.brief.studs, witness: contact,
+    stockOutline: variant === 'revision' && showOutline ? stockModel.scene : null,
+  })
 }
 
 function stageCopy() {
@@ -606,12 +632,14 @@ async function select(current, chosen, { reset = false, step } = {}) {
   const changedRun = receipt !== current
   revokeDownloads()
   ready = false
+  shaded?.setAsset(null)
+  $('scene-hit').hidden = true
   toggleControls(false)
   for (const id of viewNames) {
     const { ctx, width, height } = canvas(id)
     ctx.clearRect(0, 0, width, height)
   }
-  for (const id of ['lift', 'gap-0', 'gap-1']) $(id).textContent = '—'
+  for (const id of ['lift', 'scene-lift', 'gap-0', 'gap-1']) $(id).textContent = '—'
   receipt = current
   variant = chosen
   pause()
@@ -639,6 +667,7 @@ async function installPlayers(current, chosen, token) {
     if (token !== generation) return
     model = choice[0]
     stockModel = choice[1]
+    shaded?.setAsset(model.scene)
     ready = true
     toggleControls(true)
     drawPose()
@@ -677,8 +706,17 @@ $('outline').addEventListener('change', ({ target }) => {
 $('angle').addEventListener('input', ({ target }) => goTo(target.valueAsNumber))
 $('play').addEventListener('click', play)
 for (const button of presets) button.addEventListener('click', () => goTo(Number(button.dataset.angle)))
+$('camera-reset').addEventListener('click', () => shaded?.reset())
+shadedCanvas.addEventListener('webglcontextlost', () => {
+  shaded?.dispose()
+  shaded = null
+  $('wide-view').hidden = true
+  elevation.hidden = false
+  drawPose()
+})
 const observer = new ResizeObserver(drawPose)
 for (const id of viewNames) observer.observe($(id))
+observer.observe(shadedCanvas)
 reducedMotion.addEventListener('change', () => pause())
 window.ventWorkshop = {
   getState: () => ({

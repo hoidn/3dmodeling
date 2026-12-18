@@ -52,15 +52,23 @@ button[aria-pressed="true"] { border-color: var(--green); background: var(--gree
 #angle { display: block; width: 100%; height: 29px; margin: 0; accent-color: var(--bottle, #305748); cursor: ew-resize }
 .outline { display: flex; gap: 5px; align-items: center; white-space: nowrap }
 .outline input { accent-color: var(--green); width: 18px; height: 18px }
-.views { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); background: #e5eadf; }
+.views { display: grid; grid-template-columns: minmax(0, 1.53fr) minmax(0, 1fr); background: #e5eadf; }
 figure { min-width: 0; display: flex; flex-direction: column }
 figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-weight: 750; font-size: .86rem }
 figcaption span + span { font: .74rem var(--mono); color: var(--muted); text-align: right }
-.elevation { grid-row: span 2; background: radial-gradient(ellipse at 80% 3%, #fffae9, #e6ebdf 44%, #d5dfd4) }
+.wide-view, .elevation { grid-row: span 2; background: radial-gradient(ellipse at 80% 3%, #fffae9, #e6ebdf 44%, #d5dfd4) }
+.scene-caption { align-items: center; padding-block: 3px }
+.scene-caption-text { display: flex; align-items: baseline; flex: 1; justify-content: space-between; gap: 4px 12px }
+.scene-stage { flex: none; position: relative; height: clamp(410px, 42vw, 450px); background: #dbe4d7 }
+.scene-hit { position: absolute; z-index: 1; top: 14px; left: 14px; border: 1px solid #963421; border-left-width: 4px; background: #fff4da; color: #843522; padding: 6px 9px; font: 700 .76rem var(--mono); pointer-events: none }
+.scene-caption button { background: #faf7eff0; margin-left: 7px }
 .projection { border-left: 1px solid var(--line); background: #eef0e6 }
 canvas { width: 100%; display: block }
+#workshop-scene { width: 100%; height: 100%; position: absolute; inset: 0; cursor: grab }
+#workshop-scene:active { cursor: grabbing }
+#workshop-scene:focus-visible { outline-offset: -4px }
 #elevation { height: 100%; min-height: 250px }
-#end-view { height: clamp(165px, 14vw, 240px) }
+#end-view { height: clamp(184px, 17vw, 258px) }
 #gap-plot { height: 132px }
 .readings { padding: 8px 16px; border-top: 1px solid var(--line); display: flex; align-items: baseline; gap: 8px 15px; flex-wrap: wrap; font-size: .77rem }
 .readings strong { font: 650 .78rem var(--mono); padding-left: 3px }
@@ -114,13 +122,18 @@ canvas { width: 100%; display: block }
   .play { min-width: 144px; padding-inline: 5px }
   .scrub { min-width: 110px }
   .views, .recording-body { grid-template-columns: minmax(0, 1fr) }
-  .elevation { grid-row: auto }
+  .wide-view, .elevation { grid-row: auto }
+  .scene-stage { height: clamp(235px, 74vw, 355px) }
+  #workshop-scene { touch-action: pan-y !important }
   #elevation { height: 160px; min-height: 0 }
   .projection { border-left: 0; border-top: 1px solid var(--line) }
   .plot { border-left: 0 }
   figcaption, .readings { padding-inline: 10px }
   .recording-header, #downloads { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px }
   .step { min-height: 44px }
+}
+@media (max-width: 420px) {
+  .scene-caption-text { flex-direction: column }
 }
 
 #route-summary { display: block; margin-bottom: 9px; padding: 7px 10px; font: .79rem/1.5 var(--mono); color: var(--ink); background: #e5eadf; text-underline-offset: 3px; text-decoration-color: #829a89 }

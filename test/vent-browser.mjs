@@ -34,14 +34,15 @@ assert.doesNotMatch(html, /runs\/vent\/|bundle\.json|memo\.jsonl|result\.json/)
 console.log('Browser evidence in ' + captures)
 
 const browser = await chromium.launch({
-  executablePath, args: ['--disable-webgl', '--no-sandbox', '--disable-dev-shm-usage'],
+  executablePath, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+    '--no-sandbox', '--disable-dev-shm-usage'],
 })
 const failures = []
 const state = (page) => page.evaluate(() => ventWorkshop.getState())
 const ready = (page) => page.waitForFunction(() => window.ventWorkshop?.getState().ready)
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
-async function open(viewport, mobile, location = url) {
+async function open(viewport, mobile, { location = url, webgl = true } = {}) {
   const context = await browser.newContext({
     viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1,
     offline: true, serviceWorkers: 'block', reducedMotion: 'reduce', acceptDownloads: true,
@@ -58,6 +59,14 @@ async function open(viewport, mobile, location = url) {
   })
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
+  await page.addInitScript((available) => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type, options) {
+      if (type !== 'webgl2') return getContext.call(this, type, options)
+      if (!available) return null
+      return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
+    }
+  }, webgl)
   page.on('pageerror', (error) => failures.push(error.stack))
   page.on('crash', () => failures.push('Page crashed'))
   page.on('console', (message) => {
@@ -66,6 +75,44 @@ async function open(viewport, mobile, location = url) {
   await page.goto(location)
   await ready(page)
   return page
+}
+
+const wide = (page) => page.locator('#workshop-scene')
+const pixels = (page) => wide(page).evaluate((canvas) => canvas.toDataURL())
+
+async function assertCamera(page) {
+  assert.equal(await wide(page).isVisible(), true, 'WebGL canvas must be visible on a capable browser')
+  const { x, y, width, height } = await wide(page).boundingBox()
+  const front = await pixels(page)
+  const cx = x + width / 2
+  const cy = y + height / 2
+  await page.mouse.move(cx, cy)
+  await page.mouse.down()
+  await page.mouse.move(cx + height * 0.46, cy, { steps: 6 })
+  await page.mouse.up()
+  assert.notEqual(await pixels(page), front, 'Orbit changes the rendered pixels')
+  await page.screenshot({ path: join(captures, 'revised-reverse.png') })
+  await button(page, 'Reset camera').click()
+  assert.equal(await pixels(page), front, 'Reset restores the initial camera')
+  await wide(page).press('Shift+ArrowLeft')
+  assert.notEqual(await pixels(page), front, 'The focused view can orbit with the keyboard')
+  await button(page, 'Reset camera').press('Space')
+  assert.equal(await pixels(page), front, 'Keyboard reset restores the initial camera')
+}
+
+async function loseContext(page) {
+  await wide(page).evaluate((canvas) => {
+    const context = canvas.getContext('webgl2')
+    const extension = context.getExtension('WEBGL_lose_context')
+    if (!extension) throw new Error('WEBGL_lose_context must be available for this acceptance check')
+    extension.loseContext()
+  })
+  await wide(page).waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('#elevation').isVisible(), true)
+  assert.equal(await button(page, 'Reset camera').isVisible(), false)
+  const current = await state(page)
+  assert.equal(current.variant, 'stock')
+  assert.equal(current.angle, receipts[0].stock.fit.metrics.contactWitness.angle)
 }
 
 async function download(page, name) {
@@ -77,6 +124,7 @@ async function download(page, name) {
 }
 
 async function assertReturn(page) {
+  const openFrame = await wide(page).isVisible() ? await pixels(page) : null
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.clock.install()
   await button(page, 'Play opening and return').press('Space')
@@ -84,6 +132,7 @@ async function assertReturn(page) {
   const returning = await state(page)
   assert.equal(returning.leg, 'return')
   assert.ok(returning.angle > 0 && returning.angle < 30)
+  if (openFrame) assert.notEqual(await pixels(page), openFrame, 'WebGL follows the return leg')
   await page.clock.runFor(1800)
   const closed = await state(page)
   assert.equal(closed.leg, 'return')
@@ -104,19 +153,26 @@ async function assertContact(page) {
   assert.equal(Number(await page.locator('#gap-plot').getAttribute('data-angle')), contact)
   assert.match(await page.locator('#gap-plot').getAttribute('aria-label'), /0 mm.*3 mm/)
   assert.match(await page.locator('#end-view').getAttribute('aria-label'), /[Cc]ontact/)
-  const painted = await page.locator('canvas').evaluateAll((canvases) => canvases.filter((canvas) => !canvas.hidden)
+  const contactFrame = await wide(page).isVisible() ? await pixels(page) : null
+  const painted = await page.locator('canvas').evaluateAll((canvases) => canvases.filter((canvas) => canvas.clientWidth)
     .map((canvas) => {
       const ctx = canvas.getContext('2d')
       if (!ctx) return true
       const pixels = new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer)
       return pixels.some((pixel) => pixel !== pixels[0])
     }))
-  assert.ok(painted.length >= 3 && painted.every(Boolean))
+  assert.equal(painted.length, 3)
+  assert.ok(painted.every(Boolean))
   await button(page, 'Replay to contact').press('Space')
   assert.equal((await state(page)).angle, contact)
   await page.locator('#angle').focus()
   await page.locator('#angle').press('ArrowRight')
   assert.ok((await state(page)).angle > contact)
+  if (contactFrame) {
+    assert.notEqual(await pixels(page), contactFrame, 'WebGL follows the angle control')
+    await button(page, 'Replay to contact').press('Space')
+    assert.equal(await pixels(page), contactFrame, 'WebGL returns to the measured contact pose')
+  }
 }
 
 async function assertTrace(page) {
@@ -142,17 +198,32 @@ async function assertTrace(page) {
   assert.match(await page.locator('#trace-detail').textContent(), /Pure decision/)
 }
 
-async function assertComparison(page) {
+async function assertComparison(page, mode) {
   await button(page, '15°').click()
   const stock = await state(page)
+  const stockFrame = mode === 'webgl' ? await pixels(page) : null
+  const stockSize = stockFrame && await wide(page).boundingBox()
   await button(page, 'Revised arm').click()
   await ready(page)
   const revised = await state(page)
   assert.equal(revised.variant, 'revision')
   assert.deepEqual([revised.angle, revised.leg, revised.lift, revised.shaft], [stock.angle, stock.leg, stock.lift, stock.shaft])
+  if (stockFrame) {
+    const { width, height } = await wide(page).boundingBox()
+    assert.deepEqual([width, height], [stockSize.width, stockSize.height], 'The scene keeps its framing across arms')
+    assert.notEqual(await pixels(page), stockFrame, 'WebGL draws the substituted arm at the shared angle')
+    const outline = page.getByRole('checkbox', { name: 'Stock outline' })
+    const compared = await pixels(page)
+    await outline.uncheck()
+    assert.notEqual(await pixels(page), compared, 'The outline toggle changes the rendered comparison')
+    await outline.check()
+  }
   await button(page, '30°').click()
   assert.ok(Math.abs((await state(page)).lift - 400) < 2)
-  await page.screenshot({ path: join(captures, 'revised-open.png'), fullPage: true })
+  if (stockFrame) {
+    await page.screenshot({ path: join(captures, 'revised-open.png') })
+    await assertCamera(page)
+  }
   await assertReturn(page)
   await button(page, 'Jump to open pose').press('Space')
   assert.equal((await state(page)).angle, 30)
@@ -167,6 +238,7 @@ async function assertInstallations(page) {
   await select.selectOption('1')
   await ready(page)
   assert.equal((await state(page)).runId, receipts[1].runId)
+  const clearFrame = await wide(page).isVisible() ? await pixels(page) : null
   assert.equal(sha256(await download(page, 'Download released GLB')), receipts[1].releasedSha)
   const stale = await select.evaluate((chooser) => {
     function selectNext(value) {
@@ -180,6 +252,7 @@ async function assertInstallations(page) {
   assert.equal(stale, false)
   await ready(page)
   assert.equal((await state(page)).runId, receipts[2].runId)
+  if (clearFrame) assert.notEqual(await pixels(page), clearFrame, 'WebGL finishes on the selected installation')
   assert.deepEqual(JSON.parse(await download(page, 'Download receipt')), receipts[2])
   assert.equal(await page.locator('#downloads a[href]').count(), 1)
   assert.match(await page.locator('#downloads').textContent(), /Hold/)
@@ -191,11 +264,13 @@ async function geometry(page) {
     width: innerWidth,
     pageWidth: document.documentElement.scrollWidth,
     angle: document.querySelector('#angle').getBoundingClientRect().top,
-    detail: document.querySelector('#end-view').getBoundingClientRect().top,
+    wideEnd: document.querySelector('.views > figure:not([hidden])').getBoundingClientRect().bottom,
+    detail: document.querySelector('.projection').getBoundingClientRect().top,
     trace: document.querySelector('#recording').getBoundingClientRect().top,
   }))
   assert.ok(box.pageWidth <= box.width, 'Horizontal overflow')
   assert.ok(box.angle < box.height && box.detail < box.trace, 'Mechanism and controls go before evidence')
+  if (box.width < 761) assert.ok(box.wideEnd <= box.detail, 'The aligned end view immediately follows the wide view')
 }
 
 async function assertHoldSource() {
@@ -205,7 +280,7 @@ async function assertHoldSource() {
   const fixture = join(captures, 'decision-fixture.html')
   const transfer = /(<script id="vent-data" type="application\/json">).*?(<\/script>)/s
   await writeFile(fixture, html.replace(transfer, (_, openTag, closeTag) => openTag + encoded + closeTag))
-  const page = await open({ width: 1440, height: 900 }, false, pathToFileURL(fixture).href)
+  const page = await open({ width: 1440, height: 900 }, false, { location: pathToFileURL(fixture).href, webgl: false })
   await button(page, 'Hold · pure decision').click()
   const selected = page.locator('#source-code [aria-current="true"]')
   const line = await selected.textContent()
@@ -218,18 +293,25 @@ async function assertHoldSource() {
 
 try {
   await assertHoldSource()
-  const desktop = await open({ width: 1440, height: 900 }, false)
-  await geometry(desktop)
-  await desktop.screenshot({ path: join(captures, 'desktop-contact.png'), fullPage: true })
-  await assertContact(desktop)
-  await assertTrace(desktop)
-  await assertComparison(desktop)
-  await assertInstallations(desktop)
+  for (const mode of ['webgl', 'disabled', 'lost']) {
+    const desktop = await open({ width: 1440, height: 900 }, false, { webgl: mode !== 'disabled' })
+    if (mode === 'lost') await loseContext(desktop)
+    assert.equal(await wide(desktop).isVisible(), mode === 'webgl', 'Wide render selected for ' + mode)
+    assert.equal(await desktop.locator('#elevation').isVisible(), mode !== 'webgl')
+    await geometry(desktop)
+    await desktop.screenshot({ path: join(captures, mode + '-contact.png') })
+    await assertContact(desktop)
+    await assertTrace(desktop)
+    await assertComparison(desktop, mode)
+    await assertInstallations(desktop)
+    await desktop.context().close()
+  }
   const mobile = await open({ width: 390, height: 844 }, true)
   await geometry(mobile)
   await mobile.screenshot({ path: join(captures, 'mobile-contact.png'), fullPage: true })
   await assertContact(mobile)
   await assertInstallations(mobile)
+  await mobile.context().close()
   assert.deepEqual(failures, [])
 } finally {
   await browser.close()

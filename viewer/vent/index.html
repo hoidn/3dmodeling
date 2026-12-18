@@ -46,12 +46,22 @@
         <label class="outline" id="outline-label" hidden><input type="checkbox" id="outline" checked> Stock outline</label>
       </div>
       <div class="views">
+        <figure class="wide-view" id="wide-view" hidden>
+          <figcaption class="scene-caption">
+            <div class="scene-caption-text"><span>Workshop view</span><span>Rail lift <strong id="scene-lift">—</strong></span></div>
+            <button id="camera-reset" type="button">Reset camera</button>
+          </figcaption>
+          <div class="scene-stage">
+            <canvas id="workshop-scene" role="img" tabindex="0" aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight" aria-label="Shaded vent and fixed roof mounts"></canvas>
+            <span class="scene-hit" id="scene-hit" hidden></span>
+          </div>
+        </figure>
         <figure class="elevation">
           <figcaption><span>Vent elevation</span><span>Rail lift <strong id="lift">—</strong></span></figcaption>
           <canvas id="elevation" role="img" aria-label="Elevation looking along the hinge"></canvas>
         </figure>
         <figure class="projection">
-          <figcaption><span>Crank end view</span><span>Looking along +X</span></figcaption>
+          <figcaption><span>Crank end view</span><span>From the handle side</span></figcaption>
           <canvas id="end-view" role="img" aria-label="Crank projection with studs 1 and 2"></canvas>
           <div class="readings">
             <span>Stud 1 <strong id="gap-0">—</strong></span>
