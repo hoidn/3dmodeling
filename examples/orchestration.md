@@ -14,7 +14,7 @@ The centered fixture has a 0.90 m opening at x = 3 m along the wall at z = 3 m. 
 | Injected sealed collider | Passes in the render mesh and stops in the collider | Stops in both exports | Fail |
 | Injected missing wall | Passes in both exports | Passes in both exports | Fail |
 
-For each clean fixture, simplification reduced stored render triangles from 48,384 to 5,376 (88.9 percent). The collider has 1,344 triangles. These are measurements of the shipped fixtures. Reference silhouettes, hardware frame timing, hidden-scene performance and comparisons between coding agents remain pending. [Standalone build and browser check](../README.md#first-demo--can-you-walk-through-the-door)
+For each clean fixture, simplification reduced stored render triangles from 48,384 to 5,376 (88.9 percent). The collider has 1,344 triangles. These are measurements of the shipped fixtures. Hidden-scene performance and comparisons between coding agents remain open. [Standalone build and browser check](../README.md#first-demo--can-you-walk-through-the-door)
 
 ## Reproduce the failure and replay
 
@@ -58,6 +58,22 @@ The command compiles both entries and tests that changing `initial.passed` to `i
 For recovery, the test starts clean measurements of the centered and offset fixtures in separate working directories. It waits until `orchestrator report --format json` shows the centered result committed, then lets the offset command return a bundle without `door_open` and exit zero. The runtime rejects the missing field. The test issues `orchestrator resume <run_id> --state-dir <state-directory>` with the original code and inputs. The centered result stays committed on attempt 1 and the offset result commits on attempt 2. Each invocation has its own directory because filesystem writes survive resume. The commands run locally with no model calls.
 
 The test prints the exact resume command and the evidence directory under `runs/doorway/orc-*`. For a local audit, read `repair-report.json` for the sealed and clean measurements, then open `recovery-before-fault.json`, `recovery-failed.json` and `recovery-resumed.json` to follow the two parallel items. The failed effect's `result_path` points to the incomplete command bundle relative to `run.run_root`. Each committed measurement's `report_path` points to its `build-report.json` relative to the checkout. The test checks each recorded result against its measurement and the SHA-256 hashes of its GLBs.
+
+## Run the optional geometry and frame checks
+
+From the repository root, build the ordinary viewer with Node 20.19.4 and run either check offline. Each reads the public cases embedded in `runs/doorway/index.html` and verifies the GLB SHA-256 hashes against that build's reports. The checks write separate JSON records under `runs/doorway/`.
+
+```sh
+npm run build
+blender --background --factory-startup --disable-autoexec --offline-mode --python-exit-code 1 -P test/silhouette.py
+CHROMIUM_PATH=/path/to/chrome-headless-shell node test/frames.mjs
+```
+
+The Blender 5.2 check casts rays from four pinhole views per fixture using world-space triangles. At 512 × 320 pixel centers and 79° vertical field of view, the eye stands 1.60 m above the floor, at X offsets of 0 and +1.10 m from the door and Z offsets of −2.60 and +2.60 m from the wall center, facing the wall. Each export passes if at most 0.1% of pixels differ from that fixture's dense hit mask in every view. The 12 comparisons exercise clean passes, sealed collider failures and missing-wall failures in both exports. The masks measure geometry coverage and omit shading and textures.
+
+The Chromium check requires a recognized hardware WebGL 2 renderer through ANGLE Vulkan. It uses a 1440 × 900 viewport at DPR 1 and records the actual drawing buffer. In a private temporary copy, it substitutes the dense mesh for the centered clean visible export, keeping the collider, camera, lighting, conservatory and plan update in the same viewer. Each mesh has one warm-up and three recorded passes through 181 equally spaced poses from Z = 0.4 to 5.6 m at X = 3 m and eye Y = 1.6 m, with collision overlay off. Each pass records 180 animation-frame intervals and nearest-rank p50 and p95 in milliseconds. These intervals include browser refresh pacing and the viewer's updates. GPU execution time remains unmeasured. Separate renders at the start, middle and end count WebGL draw calls and submitted triangles, including scene dressing. The timing captures contain no screenshots.
+
+The optional checks cover the shipped fixtures and the measured browser and device. The [measurement record](../docs/plans/2026-12-18-doorway-evidence.md#verification) reports the observed results. The standalone viewer and browser test run independently of Blender and hardware acceleration.
 
 ## Proposed paired development experiment
 

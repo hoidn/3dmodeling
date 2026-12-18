@@ -97,7 +97,7 @@ export function showEvidence(body, entry, assets) {
   body.innerHTML = heading + '<div class="evidence-grid"><div>' + counts + '</div><div>' +
     routes(report.exports) + '</div><div>' + dimensions(report.exports) + '<p>All three dimensions use a ' +
     meters(environment.dimensions.toleranceMeters) + ' tolerance.</p></div><div>' +
-    '<h3>Downloads</h3><div class="downloads"></div><p>Reference silhouette and hardware frame-time measurements are pending.</p></div></div>'
+    '<h3>Downloads</h3><div class="downloads"></div><p>Optional silhouette and hardware animation-frame checks run separately on the public fixtures.</p></div></div>'
   const downloads = body.querySelector('.downloads')
   downloadLink(downloads, 'Build report (JSON)', 'build-report.json', () => JSON.stringify(report, null, 2),
     'application/json')
