@@ -21,21 +21,38 @@ function checkPasses(passes) {
 }
 
 function requireHardware({ api, renderer }) {
-  const knownVulkan = /^ANGLE \((?:NVIDIA|AMD|Intel), Vulkan \d/i
+  const angleVulkan = /^ANGLE \((?:NVIDIA|AMD|Intel), Vulkan \d+\.\d+\.\d+ \(([^,\r\n]+)\), [a-z][^(),\r\n]*\)$/i
+  const deviceId = /^([a-z\d].*) \(0x([\da-f]{4,8})\)$/i
+  const adapter = angleVulkan.exec(renderer)?.[1]
+  const [, name, id] = deviceId.exec(adapter ?? '') ?? []
+  const placeholder = /^(?:device|gpu|adapter)$|\b(?:unknown|unidentified|generic)\b/i
   const software = /swiftshader|llvmpipe|lavapipe|softpipe|software|warp/i
-  assert.ok(api?.startsWith('WebGL 2.0') && knownVulkan.test(renderer) && !software.test(renderer),
+  const identified = Number.parseInt(id, 16) > 0 && !placeholder.test(name.trim())
+  assert.ok(api?.startsWith('WebGL 2.0') && identified && !software.test(renderer),
     'Expected hardware WebGL 2 through ANGLE Vulkan, got ' + JSON.stringify({ api, renderer }))
 }
 
 const webgl2 = 'WebGL 2.0 (OpenGL ES 3.0 Chromium)'
 for (const renderer of [
   'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)',
-  'ANGLE (NVIDIA, Vulkan 1.3.0 (llvmpipe), NVIDIA)',
+  'ANGLE (NVIDIA, Vulkan 1.3.0 (llvmpipe (0x00002C02)), NVIDIA)',
   'ANGLE (Unknown, Vulkan 1.3.0 (Unknown Device), Unknown)',
+  'ANGLE (NVIDIA, Vulkan 1.3.0 (Unknown Device), NVIDIA)',
+  'ANGLE (NVIDIA, Vulkan 1.3.0 (Unknown Device (0x00002C02)), NVIDIA)',
+  'ANGLE (NVIDIA, Vulkan 1.3.0 ((0x00002C02)), NVIDIA)',
+  'ANGLE (NVIDIA, Vulkan 1.3.0 (GPU (0x00002C02)), NVIDIA)',
+  'ANGLE (NVIDIA, Vulkan 1.3.0 (NVIDIA GeForce RTX 5080 (0x00000000)), NVIDIA)',
+  'ANGLE (NVIDIA, Vulkan 1.3.0 (NVIDIA GeForce RTX 5080), NVIDIA)',
+  'ANGLE (NVIDIA, Vulkan 1',
   null,
 ]) {
   assert.throws(() => requireHardware({ api: webgl2, renderer }), /hardware WebGL 2/)
 }
+
+assert.doesNotThrow(() => requireHardware({
+  api: webgl2,
+  renderer: 'ANGLE (NVIDIA, Vulkan 1.4.351 (NVIDIA NVIDIA GeForce RTX 5080 (0x00002C02)), NVIDIA)',
+}))
 
 function verifiedCases(html) {
   const section = /(<script id="doorway-data" type="application\/json">)([^<]+)(<\/script>)/.exec(html)
