@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
-import { copyFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import { fixtures } from '../src/fixture.js'
 
 const executablePath = process.env.CHROMIUM_PATH
 assert.ok(executablePath, 'Set CHROMIUM_PATH to a local Chromium executable')
@@ -148,7 +150,7 @@ async function checkInterrupt(page, entry, repair) {
 async function captureViewport(page, name) {
   await checkView(page)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width)
-  for (const control of await page.locator('button, select, #overlay').all()) {
+  for (const control of await page.locator('button:visible, select:visible, #overlay:visible').all()) {
     const bounds = await control.boundingBox()
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width)
   }
@@ -160,6 +162,139 @@ async function captureViewport(page, name) {
   await checkView(page)
   await page.screenshot({ path: join(captures, name + '-collision.png'), fullPage: true })
   await page.locator('#overlay').uncheck()
+}
+
+const coordinates = ({ doorCenter, wallProbeX, wallZ, wallThickness }) =>
+  ({ doorCenter, wallProbeX, wallZ, wallThickness })
+
+async function downloadChecks(page) {
+  const pending = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Download check results (JSON)' }).click()
+  const download = await pending
+  assert.equal(download.suggestedFilename(), 'doorway-check.json')
+  return JSON.parse(await readFile(await download.path(), 'utf8'))
+}
+
+function assertCheckedPaths(report, source, assets) {
+  assert.equal(report.passed, source.report.passed)
+  assert.equal(report.support.passed, true)
+  assert.deepEqual(report.coordinates, coordinates(fixtures.find(({ id }) => id === source.fixture)))
+  assert.equal(report.tolerances.wallContactMeters, .02)
+  assert.deepEqual(report.capsule, source.report.capsule)
+  for (const kind of ['environment', 'collision']) {
+    const actual = report.exports[kind]
+    const expected = source.report.exports[kind]
+    assert.equal(actual.source.sha256,
+      createHash('sha256').update(Buffer.from(assets[source.assets[kind]], 'base64')).digest('hex'))
+    assert.equal(actual.routes.length, 4)
+    for (const [index, path] of actual.routes.entries()) {
+      const { firstContact, ...route } = expected.routes[index]
+      const { firstContact: actualContact, ...actualRoute } = path
+      assert.deepEqual(actualRoute, route)
+      if (firstContact) assert.ok(actualContact.every((coordinate, i) => Math.abs(coordinate - firstContact[i]) < .00001))
+      else assert.equal(actualContact, null)
+    }
+  }
+}
+
+async function checkPilotExamples(page, { cases, assets }) {
+  const hashes = await page.evaluateHandle(() => {
+    const hashes = []
+    const digest = SubtleCrypto.prototype.digest
+    SubtleCrypto.prototype.digest = async function (...args) {
+      const result = await digest.apply(this, args)
+      hashes.push(Array.from(new Uint8Array(result), (byte) => byte.toString(16).padStart(2, '0')).join(''))
+      return result
+    }
+    return hashes
+  })
+  for (const spec of fixtures) {
+    await choose(page, 'fixture', spec.id)
+    await page.locator('[data-variant="missing"]').click()
+    await choose(page, 'direction', spec.id === 'centered' ? 'reverse' : 'forward')
+    await page.locator('#overlay').uncheck()
+    await page.waitForFunction(() => doorway.getState().phase === 'idle')
+    await page.getByRole('link', { name: 'Inspect evidence' }).click()
+    const before = await state(page)
+    await hashes.evaluate((list) => { list.length = 0 })
+    await page.getByRole('button', { name: 'Check your own doorway' }).click()
+    await page.waitForFunction(() => doorway.getState().mode === 'pilot' && doorway.getState().phase === 'finished')
+    const sealed = cases.find(({ fixture, variant }) => fixture === spec.id && variant === 'sealed')
+    const clean = cases.find(({ fixture, variant }) => fixture === spec.id && variant === 'clean')
+    const current = await state(page)
+    const blocked = sealed.report.exports.collision.routes.find(({ probe, direction }) =>
+      probe === 'door' && direction === current.direction)
+    assert.equal(current.probe, 'door')
+    assert.equal(current.overlay, true)
+    assert.deepEqual(current.camera, blocked.firstContact)
+    assert.equal(await page.locator('#render-result').textContent(), 'Clear')
+    assert.equal(await page.locator('#collision-result').textContent(), 'Blocked')
+    assert.equal(await page.locator('#path-provenance').isVisible(), true)
+    assert.match(await page.locator('#path-provenance').textContent(), /Injected fault/i)
+    assert.equal(await page.locator('#evidence').isVisible(), false)
+    assert.equal(await page.locator('#pilot-evidence tbody tr').count(), 8)
+    await checkView(page)
+    if (spec.id === 'centered') await page.screenshot({ path: join(captures, 'pilot-sealed.png'), fullPage: true })
+    const frame = await page.locator('#walk').evaluate((canvas) => canvas.toDataURL())
+    await page.locator('#overlay').uncheck()
+    assert.notEqual(await page.locator('#walk').evaluate((canvas) => canvas.toDataURL()), frame)
+    await page.locator('#overlay').check()
+    const faultReport = await downloadChecks(page)
+    assertCheckedPaths(faultReport, sealed, assets)
+    assert.deepEqual((await hashes.jsonValue()).sort(), [sealed.assets.environment, sealed.assets.collision].sort())
+    await hashes.evaluate((list) => { list.length = 0 })
+
+    await page.getByRole('button', { name: 'Use repaired collider' }).click()
+    await page.waitForFunction(() => doorway.getState().phase === 'finished')
+    const after = await state(page)
+    const clear = clean.report.exports.collision.routes.find(({ probe, direction }) =>
+      probe === 'door' && direction === current.direction)
+    assert.deepEqual([after.probe, after.direction, after.camera], [current.probe, current.direction, clear.end])
+    assert.equal(await page.locator('#render-result').textContent(), 'Clear')
+    assert.equal(await page.locator('#collision-result').textContent(), 'Clear')
+    await checkView(page)
+    if (spec.id === 'centered') await page.screenshot({ path: join(captures, 'pilot-repaired.png'), fullPage: true })
+    const fixedReport = await downloadChecks(page)
+    assertCheckedPaths(fixedReport, clean, assets)
+    assert.deepEqual(fixedReport.coordinates, faultReport.coordinates)
+    assert.deepEqual(fixedReport.exports.environment, faultReport.exports.environment)
+    assert.notEqual(fixedReport.exports.collision.source.sha256, faultReport.exports.collision.source.sha256)
+    assert.deepEqual(await hashes.jsonValue(), [clean.assets.collision])
+    await page.getByRole('button', { name: 'Back to walkthrough' }).click()
+    await page.waitForFunction(() => doorway.getState().mode === 'walkthrough' && doorway.getState().ready)
+    const restored = await state(page)
+    for (const key of ['fixture', 'variant', 'probe', 'direction', 'overlay']) assert.equal(restored[key], before[key])
+    assert.equal(await page.locator('#evidence').evaluate((evidence) => evidence.open), true)
+    assert.equal(await page.locator('#pilot-evidence').isVisible(), false)
+    assert.equal(await page.getByRole('table', { name: 'Dimensions' }).isVisible(), true)
+  }
+  console.log('Verified both freshly checked examples and repaired replays against Node')
+}
+
+async function checkInvalidExample(page) {
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer
+    File.prototype.arrayBuffer = async function () {
+      const buffer = await read.call(this)
+      if (this.name !== 'collision.glb') return buffer
+      const bytes = new DataView(buffer)
+      const jsonLength = bytes.getUint32(12, true)
+      const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, jsonLength)))
+      const accessor = json.accessors[json.meshes[0].primitives[0].indices]
+      const view = json.bufferViews[accessor.bufferView]
+      const start = 28 + jsonLength + (view.byteOffset ?? 0) + (accessor.byteOffset ?? 0)
+      bytes.setUint16(start, 65535, true)
+      return buffer
+    }
+  })
+  await page.getByRole('button', { name: 'Check your own doorway' }).click()
+  await page.waitForFunction(() => doorway.getState().phase === 'error')
+  assert.match(await page.locator('#viewer-message').textContent(), /Collision GLB.*GLB validation failed \(ACCESSOR_INDEX_OOB\)/)
+  assert.equal(await page.getByRole('link', { name: 'Download check results (JSON)' }).count(), 0)
+  await page.evaluate(() => { delete File.prototype.arrayBuffer })
+  await page.getByRole('button', { name: 'Back to walkthrough' }).click()
+  await page.waitForFunction(() => doorway.getState().ready)
+  console.log('Verified Chromium rejected changed embedded indices before reporting any routes')
 }
 
 const rgbThreshold = 8
@@ -246,7 +381,10 @@ async function captureCrossing(page, direction) {
 try {
   const desktop = await open({ width: 1440, height: 900 })
   await captureViewport(desktop, 'desktop')
-  const { cases } = JSON.parse(await desktop.locator('#doorway-data').textContent())
+  const data = JSON.parse(await desktop.locator('#doorway-data').textContent())
+  const { cases } = data
+  await checkPilotExamples(desktop, data)
+  await checkInvalidExample(desktop)
   await checkRoutes(desktop, cases)
   const offset = cases.filter(({ fixture }) => fixture === 'offset')
   await checkInterrupt(desktop, offset.find(({ variant }) => variant === 'sealed'),
@@ -269,6 +407,11 @@ try {
   await mobile.locator('#evidence summary').click()
   assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth), 320)
   await mobile.screenshot({ path: join(captures, 'mobile-evidence.png'), fullPage: true })
+  await mobile.getByRole('button', { name: 'Check your own doorway' }).click()
+  await mobile.waitForFunction(() => doorway.getState().phase === 'finished')
+  assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth), 320)
+  await checkView(mobile)
+  await mobile.screenshot({ path: join(captures, 'mobile-pilot.png'), fullPage: true })
   await mobile.context().close()
 
   assert.deepEqual(failures, [])

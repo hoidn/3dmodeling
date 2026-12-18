@@ -1,8 +1,11 @@
 import {
-  BufferGeometry, DoubleSide, Group, LoadingManager, Mesh, MeshBasicMaterial, Vector3,
+  Box3, BufferGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, GridHelper,
+  Group, HemisphereLight, LoadingManager, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  PlaneGeometry, Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { waistSegments } from '../src/paths.js'
 import { dressStone } from './conservatory.js'
 
 const loader = new GLTFLoader(new LoadingManager().setURLModifier(() => {
@@ -104,7 +107,7 @@ function waistSlice(scene) {
   return stitch(segments)
 }
 
-function colliderOverlay(scene) {
+function overlayGeometry(scene) {
   const patches = []
   scene.traverse((node) => {
     if (!node.isMesh) return
@@ -114,6 +117,12 @@ function colliderOverlay(scene) {
     geometry.applyMatrix4(node.matrixWorld)
     patches.push(geometry)
   })
+  const geometry = mergeGeometries(patches)
+  for (const patch of patches) patch.dispose()
+  return geometry
+}
+
+function colliderOverlay(geometry) {
   const material = new MeshBasicMaterial({
     color: 0xd7361c,
     side: DoubleSide,
@@ -134,8 +143,7 @@ function colliderOverlay(scene) {
         'diffuseColor.a *= mix(.28, 1., smoothstep(.64, .72, fract((stripePosition.x + stripePosition.z - .9 * stripePosition.y) * 9.)));\n' +
         '#include <opaque_fragment>')
   }
-  const mesh = new Mesh(mergeGeometries(patches), material)
-  for (const patch of patches) patch.dispose()
+  const mesh = new Mesh(geometry, material)
   mesh.renderOrder = 2
   mesh.visible = false
   return mesh
@@ -145,7 +153,7 @@ export async function loadStructure(entry, assets) {
   const [visible, collision] = await Promise.all(
     ['environment', 'collision'].map((kind) => parse(assets[entry.assets[kind]])))
   try {
-    const overlay = colliderOverlay(collision)
+    const overlay = colliderOverlay(overlayGeometry(collision))
     const group = new Group()
     group.add(dressStone(visible), overlay)
     return { group, overlay, visible: waistSlice(visible), collision: waistSlice(collision) }
@@ -153,6 +161,52 @@ export async function loadStructure(entry, assets) {
     dispose(visible)
     dispose(collision)
   }
+}
+
+function flatGeometry(triangles) {
+  const positions = new Float32Array(triangles.length * 9)
+  for (const [index, { triangle: { a, b, c } }] of triangles.entries()) {
+    a.toArray(positions, index * 9)
+    b.toArray(positions, index * 9 + 3)
+    c.toArray(positions, index * 9 + 6)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
+  return geometry
+}
+
+export function pilotPlan(environment, collision, routes) {
+  const planBounds = new Box3()
+  for (const triangles of [environment, collision]) {
+    for (const { bounds } of triangles) planBounds.union(bounds)
+  }
+  for (const { start, end } of routes) {
+    planBounds.expandByPoint(new Vector3(...start)).expandByPoint(new Vector3(...end))
+  }
+  planBounds.expandByScalar(.45)
+  const slice = (triangles) => waistSegments(triangles).map((line) => line.map(([x, , z]) => [x, z]))
+  return { planBounds, visible: slice(environment), collision: slice(collision) }
+}
+
+export function loadPilotStructure({ environment, collision }, routes) {
+  const plan = pilotPlan(environment.triangles, collision.triangles, routes)
+  const geometry = flatGeometry(environment.triangles)
+  geometry.computeVertexNormals()
+  const surface = new Mesh(geometry, new MeshStandardMaterial({ color: 0xc8c4b9, side: DoubleSide, roughness: 1 }))
+  const overlay = colliderOverlay(flatGeometry(collision.triangles))
+  const group = new Group()
+  const center = plan.planBounds.getCenter(new Vector3())
+  const size = plan.planBounds.getSize(new Vector3())
+  const span = Math.max(size.x, size.z) + 16
+  const ground = new Mesh(new PlaneGeometry(span, span), new MeshBasicMaterial({ color: 0xc1c5bd }))
+  ground.rotation.x = -Math.PI / 2
+  ground.position.set(center.x, -.015, center.z)
+  const grid = new GridHelper(span, Math.min(60, Math.ceil(span / .5)), 0xa4ada6, 0xa4ada6)
+  grid.position.set(center.x, -.01, center.z)
+  const sun = new DirectionalLight(0xfff4e3, 1.7)
+  sun.position.set(-3, 8, 5)
+  group.add(surface, overlay, ground, grid, sun, new HemisphereLight(0xe9edee, 0x878478, 1.5))
+  return { group, overlay, ...plan }
 }
 
 export function drawPlan(canvas, structure, layout, routes, active, location, diameter) {
@@ -165,19 +219,23 @@ export function drawPlan(canvas, structure, layout, routes, active, location, di
   const ctx = canvas.getContext('2d')
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, width, height)
-  const startZ = Math.min(...routes.map((route) => route.start[2])) - .36
-  const endZ = Math.max(...routes.map((route) => route.start[2])) + .36
-  const scale = Math.min((width - 38) / layout.wallWidth, (height - 29) / (endZ - startZ))
-  const xPad = (width - layout.wallWidth * scale) / 2
+  const bounds = structure.planBounds
+  const startZ = bounds?.min.z ?? Math.min(...routes.map((route) => route.start[2])) - .36
+  const endZ = bounds?.max.z ?? Math.max(...routes.map((route) => route.start[2])) + .36
+  const startX = bounds?.min.x ?? 0
+  const endX = bounds?.max.x ?? layout.wallWidth
+  const spanX = endX - startX
+  const scale = Math.min((width - 38) / spanX, (height - 29) / (endZ - startZ))
+  const xPad = (width - spanX * scale) / 2
   const zPad = (height - (endZ - startZ) * scale) / 2
-  const px = (x) => xPad + x * scale
+  const px = (x) => xPad + (x - startX) * scale
   const pz = (z) => zPad + (endZ - z) * scale
 
   ctx.fillStyle = '#eeefe2'
-  ctx.fillRect(px(0), pz(endZ), layout.wallWidth * scale, (endZ - startZ) * scale)
+  ctx.fillRect(px(startX), pz(endZ), spanX * scale, (endZ - startZ) * scale)
   ctx.strokeStyle = '#d0d5c5'
   ctx.lineWidth = 1
-  ctx.strokeRect(px(0), pz(endZ), layout.wallWidth * scale, (endZ - startZ) * scale)
+  ctx.strokeRect(px(startX), pz(endZ), spanX * scale, (endZ - startZ) * scale)
 
   const paths = routes.filter(({ direction }) => direction === active.direction).sort((a, b) => a.start[0] - b.start[0])
   for (const [index, route] of paths.entries()) {
@@ -192,10 +250,14 @@ export function drawPlan(canvas, structure, layout, routes, active, location, di
     ctx.stroke()
     ctx.setLineDash([])
     ctx.font = '600 10px system-ui'
-    const side = index === 0 ? -1 : 1
+    const label = route.probe === 'door' ? 'Door' : 'Wall'
+    const offset = diameter / 2 * scale + 5
+    let side = index === 0 ? -1 : 1
+    const labelEnd = px(x) + side * (offset + ctx.measureText(label).width)
+    if (bounds && (labelEnd < 2 || labelEnd > width - 2)) side *= -1
     ctx.textAlign = side === -1 ? 'right' : 'left'
     ctx.fillStyle = selected ? '#183630' : '#53645a'
-    ctx.fillText(route.probe === 'door' ? 'Door' : 'Wall', px(x) + side * (diameter / 2 * scale + 5), pz(z) + 4)
+    ctx.fillText(label, px(x) + side * offset, pz(z) + 4)
   }
 
   for (const [lines, color, size, dash] of [
@@ -225,7 +287,7 @@ export function drawPlan(canvas, structure, layout, routes, active, location, di
   if (active.firstContact) {
     const sign = Math.sign(active.end[2] - active.start[2])
     const markX = px(active.firstContact[0])
-    const markZ = pz(active.firstContact[2] + sign * radius)
+    const markZ = pz(active.firstContact[2] + (bounds ? 0 : sign * radius))
     ctx.fillStyle = '#a33d29'
     ctx.beginPath()
     ctx.moveTo(markX, markZ - 4.5)

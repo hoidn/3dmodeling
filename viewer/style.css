@@ -34,6 +34,8 @@ h1, h2, h3, summary { font-family: Georgia, serif; font-weight: 400; }
 h1 { font-size: clamp(2rem, 4vw, 4.1rem); letter-spacing: -.055em; line-height: 1; }
 .mast-link { font-size: .875rem; text-underline-offset: 4px; }
 .mast-link span { margin-left: .25em; }
+.mast-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.mast-actions button { font-size: .875rem; font-weight: 650; }
 .experience {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(282px, 24vw, 335px);
@@ -89,6 +91,7 @@ button:hover:not(:disabled), select:hover { border-color: var(--ink); }
 .path-verdict { border-top: 3px solid var(--ink); padding-top: 16px; }
 .section-label { font-size: .69rem; text-transform: uppercase; letter-spacing: .16em; font-weight: 760; color: var(--muted); }
 #path-provenance { display: none; }
+[data-mode="pilot"] #path-provenance { display: inline; }
 h2 { font-size: clamp(1.8rem, 3vw, 3rem); line-height: 1.03; letter-spacing: -.045em; margin: 8px 0 19px; text-wrap: balance; }
 .outcomes { display: grid; grid-template-columns: 1fr 1fr; padding: 13px 0; border-block: 1px solid var(--line); }
 .outcomes > div { display: grid; gap: 3px; }
@@ -97,6 +100,7 @@ h2 { font-size: clamp(1.8rem, 3vw, 3rem); line-height: 1.03; letter-spacing: -.0
 .outcomes strong { font-size: 1.16rem; }
 .failure { color: var(--rust); }
 .walk-status { margin-top: 12px; min-height: 3em; line-height: 1.45; }
+.pilot-overall { border-top: 1px solid var(--line); padding-top: 10px; font-size: .86rem; font-weight: 680; }
 .plan { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 13px; }
 .plan-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .plan-title h3 { font-size: 1.24rem; }
@@ -128,6 +132,9 @@ legend { margin-bottom: 6px; padding: 0; }
 .route-choices { column-gap: 15px; align-items: flex-start; }
 .route-choices label { display: grid; gap: 6px; }
 .route-choices select { font-size: .9rem; font-weight: 400; }
+.pilot-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; min-width: 0; }
+.pilot-example { font-size: 1.25rem; margin: 0 0 5px; }
+.pilot-sources { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
 .evidence { padding: 18px 0; border-bottom: 1px solid var(--line); }
 summary { font-size: 1.35rem; min-height: 44px; width: fit-content; padding: 8px 0; }
 .evidence h3 { font-size: 1.17rem; margin: 16px 0 6px; }
@@ -139,6 +146,11 @@ summary { font-size: 1.35rem; min-height: 44px; width: fit-content; padding: 8px
 .evidence th, .evidence td { padding: 5px 6px 5px 0; border-bottom: 1px solid var(--line); }
 .downloads { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .downloads a { display: flex; align-items: center; min-height: 44px; text-underline-offset: 4px; }
+.pilot-report-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
+.pilot-report-heading h2 { margin-bottom: 6px; }
+.pilot-support { margin-top: 8px; }
+.pilot-table { overflow-x: auto; margin-top: 3px; }
+.pilot-table table { min-width: 510px; }
 @media (max-width: 880px) {
   .experience { grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: "walk" "actions" "inspection" "controls"; }
   .walk-view { height: auto; aspect-ratio: 5 / 4; }
@@ -148,11 +160,13 @@ summary { font-size: 1.35rem; min-height: 44px; width: fit-content; padding: 8px
 }
 @media (max-width: 545px) {
   .page { padding-inline: 14px; }
-  .masthead { min-height: 66px; margin-bottom: 12px; }
+  .masthead { align-items: flex-start; flex-direction: column; min-height: 66px; margin-bottom: 12px; padding: 8px 0; gap: 4px; }
   .identity { gap: 5px; }
   h1 { font-size: clamp(1.62rem, 7.8vw, 2rem); }
   .fern-mark { width: 30px; height: 38px; }
-  .mast-link { max-width: 85px; font-size: .75rem; padding: 8px 0; text-align: right; }
+  .mast-link { font-size: .8rem; padding: 8px 0; }
+  .mast-actions { gap: 2px 12px; }
+  .mast-actions button { font-size: .8rem; }
   .walk-view { aspect-ratio: 1; }
   #path-provenance { display: inline; }
   .actions { column-gap: 8px; }

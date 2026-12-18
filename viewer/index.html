@@ -16,7 +16,11 @@
         </svg>
         <h1>The Fern House</h1>
       </div>
-      <a class="mast-link" href="#evidence">Inspect evidence <span aria-hidden="true">↓</span></a>
+      <nav class="mast-actions" aria-label="Viewer mode">
+        <a class="mast-link" id="inspect-evidence" href="#evidence">Inspect evidence <span aria-hidden="true">↓</span></a>
+        <button type="button" id="enter-pilot">Check your own doorway</button>
+        <button type="button" id="leave-pilot" hidden>Back to walkthrough</button>
+      </nav>
     </header>
     <main>
       <div class="experience">
@@ -43,15 +47,16 @@
               <div><span>Collision mesh</span><strong id="collision-result" class="failure">Blocked</strong></div>
             </div>
             <p id="walk-status" class="walk-status" aria-live="polite">Can you get to the next bay?</p>
+            <p id="pilot-overall" class="pilot-overall" role="status" hidden></p>
           </div>
           <div class="plan">
-            <div class="plan-title"><h3>Floor plan</h3><span>0.60 m visitor</span></div>
+            <div class="plan-title"><h3 id="plan-title">Floor plan</h3><span>0.60 m visitor</span></div>
             <canvas id="plan" aria-label="Floor plan of the loaded structural meshes with the selected route, visitor position and stop">The evidence section lists the measured routes.</canvas>
-            <div class="legend"><span><i class="key-visible"></i>Visible</span><span><i class="key-collider"></i>Collider</span><span><i class="key-stop"></i>Contact</span></div>
+            <div class="legend"><span><i class="key-visible"></i>Visible</span><span><i class="key-collider"></i>Collider</span><span><i class="key-stop"></i><span id="stop-label">Contact</span></span></div>
           </div>
         </aside>
-        <section class="controls" aria-label="Choose a build and route">
-          <fieldset class="build-choice">
+        <section class="controls" aria-label="Wall and route controls">
+          <fieldset id="build-choice" class="build-choice">
             <legend>Build</legend>
             <div class="build-buttons">
               <button type="button" data-variant="sealed" aria-pressed="true">Sealed door</button>
@@ -60,8 +65,15 @@
             </div>
             <p id="build-status" class="build-status">Injected fault · Build failed</p>
           </fieldset>
+          <div id="pilot-controls" class="pilot-controls" hidden>
+            <div>
+              <h2 id="pilot-example" class="pilot-example"></h2>
+              <p id="pilot-sources" class="pilot-sources"></p>
+            </div>
+            <button type="button" id="repair-pilot">Use repaired collider</button>
+          </div>
           <div class="route-choices">
-            <label>Scene
+            <label id="fixture-choice">Scene
               <select id="fixture">
                 <option value="centered">Centered opening</option>
                 <option value="offset">Offset opening</option>
@@ -80,6 +92,7 @@
         <summary>Inspect evidence</summary>
         <div id="evidence-body"></div>
       </details>
+      <section id="pilot-evidence" class="evidence pilot-evidence" aria-label="Doorway check results" hidden></section>
     </main>
   </div>
   <!-- data -->

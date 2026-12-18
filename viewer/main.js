@@ -1,10 +1,11 @@
 import {
-  ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Scene, Vector2, WebGLRenderer,
+  ACESFilmicToneMapping, Color, PCFShadowMap, PerspectiveCamera, Scene, Vector2, WebGLRenderer,
 } from 'three'
 import { fixtures } from '../src/fixture.js'
 import { glasshouse } from './conservatory.js'
-import { showEvidence } from './evidence.js'
-import { dispose, drawPlan, loadStructure } from './structure.js'
+import { showEvidence, showPilotEvidence } from './evidence.js'
+import { checkWalls, exampleWalls, pilotSelection } from './pilot.js'
+import { dispose, drawPlan, loadPilotStructure, loadStructure } from './structure.js'
 
 const $ = (id) => document.getElementById(id)
 const { cases, assets } = JSON.parse($('doorway-data').textContent)
@@ -20,7 +21,12 @@ const status = $('walk-status')
 const buttons = [...document.querySelectorAll('[data-variant]')]
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const scene = new Scene()
+const pilotScene = new Scene()
+pilotScene.background = new Color(0xd9e2df)
 const camera = new PerspectiveCamera(79, 1, .025, 38)
+const pilotEvidence = $('pilot-evidence')
+const pilotOverall = $('pilot-overall')
+const repairPilot = $('repair-pilot')
 let renderer
 let garden
 let structure
@@ -32,6 +38,10 @@ let generation = 0
 let animation
 let phase = 'loading'
 let graphicsError
+let walkthroughSettings
+let example
+let checked
+let pilotStructure
 
 function setupRenderer() {
   try {
@@ -53,7 +63,8 @@ function layout(entry) {
 }
 
 function render() {
-  if (renderer && structure) {
+  const activeStructure = walkthroughSettings ? pilotStructure : structure
+  if (renderer && activeStructure) {
     const maxWidth = 1080
     const maxHeight = 720
     const ratio = Math.min(devicePixelRatio, 1.4, maxWidth / walk.clientWidth, maxHeight / walk.clientHeight)
@@ -62,11 +73,11 @@ function render() {
     if (walk.width !== bufferWidth || walk.height !== bufferHeight) renderer.setSize(bufferWidth, bufferHeight, false)
     camera.aspect = walk.clientWidth / Math.max(1, walk.clientHeight)
     camera.updateProjectionMatrix()
-    renderer.render(scene, camera)
+    renderer.render(walkthroughSettings ? pilotScene : scene, camera)
   }
-  if (structure && route) {
-    const { capsule, exports } = selected.report
-    drawPlan(plan, structure, layout(selected), exports.collision.routes, route,
+  if (activeStructure && route) {
+    const { capsule, exports } = walkthroughSettings ? checked.report : selected.report
+    drawPlan(plan, activeStructure, layout(selected), exports.collision.routes, route,
       camera.position.toArray(), 2 * capsule.radiusMeters)
   }
 }
@@ -94,9 +105,23 @@ function describe(collider) {
   return collider.observedPass ? 'The wall is missing.' : 'The wall holds.'
 }
 
+function selectedPath(report, kind) {
+  return report.exports[kind].routes.find((path) => path.probe === probe.value && path.direction === direction.value)
+}
+
+function showPilotSelection() {
+  const visible = selectedPath(checked.report, 'environment')
+  const selection = pilotSelection(visible, route)
+  $('verdict').textContent = selection.title
+  markOutcome($('render-result'), visible)
+  markOutcome($('collision-result'), route)
+  $('play-label').textContent = route.probe === 'door' ? 'Walk through' : 'Test wall'
+  status.textContent = selection.details
+}
+
 function showSelection() {
   const { report } = selected
-  const visible = report.exports.environment.routes.find(({ probe, direction }) => probe === route.probe && direction === route.direction)
+  const visible = selectedPath(report, 'environment')
   $('verdict').textContent = describe(route)
   markOutcome($('render-result'), visible)
   markOutcome($('collision-result'), route)
@@ -115,6 +140,13 @@ function showSelection() {
 function finishWalk() {
   phase = 'finished'
   $('play-label').textContent = 'Replay walk'
+  if (walkthroughSettings) {
+    const visible = selectedPath(checked.report, 'environment')
+    const { details } = pilotSelection(visible, route)
+    status.textContent = details || (route.observedPass ? 'The capsule reached the route end.' :
+      'The capsule stopped at the expected wall depth.')
+    return
+  }
   if (route.probe === 'door') {
     status.textContent = route.observedPass ? 'You reached the next bay.' :
       overlay.checked ? 'The collision mesh seals the open doorway.' : 'You hit an invisible barrier. Show collision to see it.'
@@ -125,7 +157,7 @@ function finishWalk() {
 }
 
 function walkRoute() {
-  if (phase === 'loading' || phase === 'error') return
+  if (!route || phase === 'loading' || phase === 'error') return
   stop()
   phase = 'walking'
   $('play-label').textContent = 'Restart walk'
@@ -149,13 +181,18 @@ function walkRoute() {
   animation = requestAnimationFrame(step)
 }
 
-async function select({ autoplay = false } = {}) {
+function beginSelection() {
   const token = ++generation
   stop()
   phase = 'loading'
   play.disabled = true
+  return token
+}
+
+async function select({ autoplay = false } = {}) {
+  const token = beginSelection()
   selected = cases.find((entry) => entry.fixture === fixture.value && entry.variant === variant)
-  route = selected.report.exports.collision.routes.find((route) => route.probe === probe.value && route.direction === direction.value)
+  route = selectedPath(selected.report, 'collision')
   showSelection()
   try {
     if (loaded !== selected) {
@@ -184,11 +221,110 @@ async function select({ autoplay = false } = {}) {
     play.disabled = false
     if (autoplay) walkRoute()
   } catch (error) {
+    if (token !== generation) return
     phase = 'error'
     message.textContent = 'The scene could not open. Rebuild this copy, or use the report below to inspect the measurements.'
     message.hidden = false
     console.error(error)
   }
+}
+
+function selectPilotPath({ autoplay = false } = {}) {
+  if (!checked) return
+  stop()
+  route = selectedPath(checked.report, 'collision')
+  showPilotSelection()
+  pilotStructure.overlay.visible = overlay.checked
+  pose(route.start)
+  message.hidden = !graphicsError
+  message.textContent = graphicsError ?? ''
+  phase = 'idle'
+  play.disabled = false
+  if (autoplay) walkRoute()
+}
+
+function invalidatePilot() {
+  const token = beginSelection()
+  checked = undefined
+  route = undefined
+  if (pilotStructure) dispose(pilotStructure.group)
+  pilotStructure = undefined
+  plan.getContext('2d').clearRect(0, 0, plan.width, plan.height)
+  pilotEvidence.replaceChildren()
+  pilotEvidence.hidden = true
+  pilotOverall.textContent = ''
+  $('verdict').textContent = 'Checking paths…'
+  for (const id of ['render-result', 'collision-result']) {
+    $(id).textContent = '—'
+    $(id).classList.remove('failure')
+  }
+  status.textContent = ''
+  return token
+}
+
+async function selectPilot(sources, spec, { autoplay = true } = {}) {
+  const previous = checked
+  const token = invalidatePilot()
+  repairPilot.disabled = true
+  message.hidden = false
+  message.textContent = 'Checking both wall exports…'
+  $('pilot-sources').textContent = [sources.environment.label, sources.collision.label].join(' / ')
+  $('path-provenance').textContent = sources.collision === example?.sources.collision ? ' · Injected fault' : ''
+  try {
+    const result = await checkWalls(sources, spec, previous)
+    if (token !== generation) return
+    pilotStructure = loadPilotStructure(result.walls, result.report.exports.collision.routes)
+    pilotScene.add(pilotStructure.group)
+    checked = result
+    const { report } = result
+    pilotOverall.textContent = report.passed ? 'Overall · Pass' : 'Overall · Fail'
+    pilotOverall.classList.toggle('failure', !report.passed)
+    showPilotEvidence(pilotEvidence, report)
+    pilotEvidence.hidden = false
+    selectPilotPath({ autoplay })
+  } catch (error) {
+    if (token !== generation) return
+    phase = 'error'
+    $('verdict').textContent = 'Check unavailable'
+    message.textContent = error.message
+  } finally {
+    if (token === generation) repairPilot.disabled = false
+  }
+}
+
+function showPilotMode(active) {
+  document.body.dataset.mode = active ? 'pilot' : 'walkthrough'
+  for (const id of ['inspect-evidence', 'enter-pilot', 'fixture-choice', 'build-choice', 'evidence']) $(id).hidden = active
+  for (const id of ['leave-pilot', 'pilot-controls', 'pilot-overall']) $(id).hidden = !active
+  $('plan-title').textContent = active ? 'Waist-height slice' : 'Floor plan'
+  $('stop-label').textContent = active ? 'Capsule stop' : 'Contact'
+  walk.setAttribute('aria-label', active ? 'First-person view of the checked wall exports' :
+    'First-person conservatory walkthrough')
+}
+
+function enterPilot() {
+  walkthroughSettings = { probe: probe.value, direction: direction.value, overlay: overlay.checked }
+  example = exampleWalls(cases, assets, layout(selected))
+  probe.value = 'door'
+  overlay.checked = true
+  $('pilot-example').textContent = fixture.selectedOptions[0].textContent + ' example'
+  repairPilot.hidden = false
+  showPilotMode(true)
+  $('leave-pilot').focus()
+  selectPilot(example.sources, example.spec)
+}
+
+function leavePilot() {
+  invalidatePilot()
+  const settings = walkthroughSettings
+  walkthroughSettings = undefined
+  example = undefined
+  probe.value = settings.probe
+  direction.value = settings.direction
+  overlay.checked = settings.overlay
+  showPilotMode(false)
+  $('enter-pilot').focus()
+  select()
 }
 
 setupRenderer()
@@ -200,10 +336,14 @@ walk.addEventListener('webglcontextlost', (event) => {
   message.hidden = false
 })
 play.addEventListener('click', walkRoute)
-for (const input of [fixture, probe, direction]) input.addEventListener('change', () => select())
+fixture.addEventListener('change', () => select())
+for (const input of [probe, direction]) {
+  input.addEventListener('change', () => walkthroughSettings ? selectPilotPath() : select())
+}
 overlay.addEventListener('change', () => {
-  if (!structure || phase === 'loading') return
-  structure.overlay.visible = overlay.checked
+  const activeStructure = walkthroughSettings ? pilotStructure : structure
+  if (!activeStructure || phase === 'loading') return
+  activeStructure.overlay.visible = overlay.checked
   if (phase === 'finished') finishWalk()
   render()
 })
@@ -212,7 +352,13 @@ for (const button of buttons) button.addEventListener('click', () => {
   if (variant === 'missing') probe.value = 'wall'
   select({ autoplay: variant !== 'sealed' })
 })
-document.querySelector('.mast-link').addEventListener('click', () => { $('evidence').open = true })
+$('inspect-evidence').addEventListener('click', () => { $('evidence').open = true })
+$('enter-pilot').addEventListener('click', enterPilot)
+$('leave-pilot').addEventListener('click', leavePilot)
+repairPilot.addEventListener('click', () => {
+  repairPilot.hidden = true
+  selectPilot({ ...example.sources, collision: example.repaired }, example.spec)
+})
 const resize = new ResizeObserver(() => {
   if (phase !== 'loading') render()
 })
@@ -222,7 +368,8 @@ resize.observe(plan)
 window.doorway = {
   getState() {
     return {
-      ready: !!structure && phase !== 'loading' && phase !== 'error',
+      ready: !!(walkthroughSettings ? pilotStructure : structure) && phase !== 'loading' && phase !== 'error',
+      mode: walkthroughSettings ? 'pilot' : 'walkthrough',
       phase,
       fixture: fixture.value,
       variant,
@@ -240,7 +387,7 @@ window.doorway = {
     }
   },
   setPose(position) {
-    if (!structure || !renderer || phase === 'loading' || position.length !== 3 || !position.every(Number.isFinite)) {
+    if (!this.getState().ready || !renderer || position.length !== 3 || !position.every(Number.isFinite)) {
       throw new Error('A loaded 3D scene and a finite XYZ camera position are required')
     }
     stop()

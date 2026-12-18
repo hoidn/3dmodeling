@@ -1,4 +1,5 @@
 import { decode } from './structure.js'
+import { pathDiagnostic } from './pilot.js'
 
 const columns = [['environment', 'Visible mesh'], ['collision', 'Collision mesh']]
 const number = new Intl.NumberFormat('en')
@@ -75,4 +76,22 @@ export function showEvidence(body, entry, assets) {
     downloadLink(downloads, title + ' (GLB)', report.exports[kind].file, () => decode(assets[entry.assets[kind]]),
       'model/gltf-binary')
   }
+}
+
+export function showPilotEvidence(body, report) {
+  const rows = columns.flatMap(([kind, name]) => report.exports[kind].routes.map((path) => [
+    name, label(path.probe) + ' · ' + label(path.direction), path.expectedPass ? 'Clear' : 'Blocked',
+    result(path), path.firstContact ? 'Z ' + path.firstContact[2].toFixed(3) + ' m' : '—',
+    pathDiagnostic(path) || 'Pass',
+  ]))
+  body.innerHTML = '<div class="pilot-report-heading"><div><h2>Path checks</h2>' +
+    '<p>A pass covers these two routes in both directions in both exports.</p></div><div class="downloads"></div></div>' +
+    '<p class="pilot-support"></p><div class="pilot-table" tabindex="0" role="region" aria-label="Eight measured paths">' +
+    table('Independent capsule sweeps', ['Export', 'Route', 'Expected', 'Observed', 'First stop', 'Check'], rows) + '</div>'
+  body.querySelector('.pilot-support').textContent = report.support.passed
+    ? 'Visible wall support found on both sides of the doorway.'
+    : report.support.diagnostic
+  body.querySelector('.pilot-support').classList.toggle('failure', !report.support.passed)
+  downloadLink(body.querySelector('.downloads'), 'Download check results (JSON)', 'doorway-check.json',
+    () => JSON.stringify(report, null, 2) + '\n', 'application/json')
 }
