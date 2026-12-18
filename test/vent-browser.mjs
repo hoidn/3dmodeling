@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { copyFile, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdtemp, readFile, rename, rm, rmdir, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -241,15 +241,25 @@ const originalTrailing = await report(trailing)
 const firstSteps = (await report(join(defaultBatch, '01'))).steps
 await rename(trailing, join(captures, 'displaced-member'))
 const publishedBytes = await readFile(source)
-await assert.rejects(showcase('--resume', defaultBatch), /Published workshop has a missing member/)
+await assert.rejects(showcase('--resume', defaultBatch), /Workshop publication has a missing member/)
 assert.deepEqual(await readFile(source), publishedBytes)
-// Restore the layout a fresh batch has just before launching its last member.
 await rename(source, join(captures, 'previous-publication.html'))
+const incompleteStage = await mkdtemp(join(defaultBatch, '.workshop-'))
+const incompleteHTML = join(incompleteStage, 'index.html')
+const membership = join(defaultBatch, 'batch.json')
+const saved = await readFile(membership)
+await writeFile(incompleteHTML, 'interrupted first publication')
+await assert.rejects(showcase('--resume', defaultBatch), /Workshop publication has a missing member/)
+await assert.rejects(access(trailing), { code: 'ENOENT' })
+await assert.rejects(access(source), { code: 'ENOENT' })
+assert.deepEqual(await readFile(membership), saved)
+assert.equal(await readFile(incompleteHTML, 'utf8'), 'interrupted first publication')
+// Restore the layout a fresh batch has just before launching its last member.
+await rm(incompleteHTML)
+await rmdir(incompleteStage)
 assert.equal(published(await showcase('--resume', defaultBatch)), source)
 assert.notEqual((await report(trailing)).run.run_id, originalTrailing.run.run_id)
 assert.deepEqual((await report(join(defaultBatch, '01'))).steps, firstSteps)
-const membership = join(defaultBatch, 'batch.json')
-const saved = await readFile(membership)
 const republished = await readFile(source)
 await writeFile(membership, Buffer.concat([saved, Buffer.from('\n')]))
 await assert.rejects(showcase('--resume', defaultBatch), /Changed workshop membership or bindings/)

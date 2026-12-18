@@ -48,16 +48,18 @@ async function readBatch(directory, binding) {
 
 async function existingMembers(directory, folders) {
   const present = new Set()
-  const entries = await readdir(directory, { withFileTypes: true })
-  for (const entry of entries) {
-    if (['batch.json', 'index.html'].includes(entry.name) && entry.isFile()) continue
-    // Resume verifies the original members after an interrupted publication.
-    if (await isWorkshopStage(directory, entry)) continue
+  let publicationStarted = false
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (entry.name === 'batch.json' && entry.isFile()) continue
+    if ((entry.name === 'index.html' && entry.isFile()) || await isWorkshopStage(directory, entry)) {
+      publicationStarted = true
+      continue
+    }
     assert.ok(folders.includes(entry.name) && entry.isDirectory(), 'Unexpected workshop member ' + entry.name)
     present.add(entry.name)
   }
-  if (entries.some(({ name }) => name === 'index.html')) {
-    assert.equal(present.size, folders.length, 'Published workshop has a missing member')
+  if (publicationStarted) {
+    assert.equal(present.size, folders.length, 'Workshop publication has a missing member')
   }
   assert.deepEqual(folders.slice(0, present.size).filter((name) => present.has(name)),
     folders.slice(0, present.size), 'Workshop members must form a launch prefix')
