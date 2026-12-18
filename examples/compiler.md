@@ -2,7 +2,11 @@
 
 [Project overview](../README.md) · [Compiler design](../workflows/04-scene-compiler.md) · [Review record](../templates/review.md)
 
-These examples describe a proposed file format. They use invented measurements for a stone entrance hall at a botanical conservatory. The repository supplies no executable, photos, annotations or asset kit. All input paths below are relative to their manifest. Output paths are relative to the build directory.
+## Run the doorway proof
+
+With the pinned Node dependencies installed, run `npm run build` and open `runs/doorway/index.html`. The build generates two public fixtures with seeded relief on rectangular face grids and independently measures the exported GLBs. Each case has `dense.glb`, `environment.glb`, `collision.glb` and `build-report.json` under the printed build directory. The HTML embeds the measured files and recorded routes so it can replay them offline. [Quick start](../README.md#first-demo--can-you-walk-through-the-door)
+
+The proof uses fixed scene dimensions and authored browser dressing. The manifest examples below describe the proposed photo capture and layout formats. They use invented measurements for a stone entrance hall at a botanical conservatory. Their input paths are relative to the manifest and their output paths are relative to the build directory.
 
 ## Capture manifest
 

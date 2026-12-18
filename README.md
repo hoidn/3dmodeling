@@ -1,14 +1,24 @@
 # Compile images into 3D environments
 
-**Design proposal.** This project will use [agent-orchestration](https://github.com/hoidn/agent-orchestration) to develop a standalone 3D scene compiler. The first experiment asks whether an orchestrated team can produce a better mesh simplifier than one coding agent with the same budget. The compiler, test scenes and benchmark results are still to come.
+The runnable doorway proof simplifies two public wall meshes, tests their geometry, and packages an offline browser walkthrough. [Compiler design](workflows/04-scene-compiler.md)
 
 The goal is to turn a new collection of images into a textured model, a collision mesh and a browser walkthrough **without AI during compilation**. GPT-6.3 Astra can help write the tools and prepare reusable assets during development. Once installed, the compiler should run locally with no agent, model weights, MCP server or hosted service.
 
 ## First demo · Can you walk through the door?
 
-A doorway looks open in the browser, but the camera hits an invisible wall. Switch on the collision overlay to see why. Then follow the failed test to the code change that fixed it and replay the walk. A second path runs straight into the wall beside the door. It must stay blocked even if deleting the wall would save thousands of triangles.
+A doorway looks open in the browser, but the camera hits an invisible wall. Switch on **Show collision** to see where the capsule hits. Choose **Repaired** and replay the same route. Compare the wall route in **Repaired** and **Missing wall** to see why removing the whole wall also fails.
 
-The [orchestration showcase](examples/orchestration.md) describes how to stage this experiment on a fixed mesh, verify both exports independently and compare development runs. The [compiler design](workflows/04-scene-compiler.md) and [worked examples](examples/compiler.md) cover the longer path from photographs to a walkthrough.
+From the repository root with Node 20.19.4, install the pinned packages and build the proof.
+
+```sh
+npm ci
+npm test
+npm run build
+```
+
+Open `runs/doorway/index.html` in a browser with WebGL 2. You can move the single HTML file and open it offline. Once the dependencies are installed, both the build and playback run locally without agent-orchestration, model access, credentials or network services. The simplifier uses the rectangular face grids of the two public fixtures. Arbitrary meshes, photo reconstruction and general compiler qualification are future work. [Worked examples](examples/compiler.md)
+
+Run `CHROMIUM_PATH=/path/to/chromium npm run test:browser` after the build to verify playback in a local Chromium. The optional `npm run test:orc` uses a separately installed CLI to run the typed rebuild and resume demonstration. [Orchestration walkthrough and CLI setup](examples/orchestration.md)
 
 ## What kind of images do you have?
 
@@ -28,7 +38,7 @@ The extra work starts at a doorway. A hole in a reconstructed wall might be a pa
 
 Moving an existing sofa is already a feature of some room planners. Judge **visual resemblance, independent editing and physical fit** separately. A measured box can settle a width question that a detailed mesh leaves open. The [sofa and alcove example](examples/furniture.md) compares current tools, works through an uncertain fit and proposes a test of whether the extra work is worth paying for.
 
-## First end-to-end milestone
+## First photo-reconstruction milestone
 
 Reconstruct one room with textured, opaque walls and an open doorway. Keep the raw reconstruction, fit a simpler floor, and compare both from the same cameras. Check that the doorway stays open, a second measured span still agrees, and the simplified scene costs less to render. Then run a **different room** with outbound traffic blocked, no trained model weights and the same executable. That second build tests whether the workflow generalizes.
 

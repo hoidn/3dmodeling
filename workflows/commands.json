@@ -1,0 +1,6 @@
+{
+  "measure": {
+    "stable_command": ["node"],
+    "closure": ["workflows/check.mjs", "src", "package.json", "package-lock.json"]
+  }
+}
