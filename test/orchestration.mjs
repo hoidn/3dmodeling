@@ -16,7 +16,7 @@ const workflow = 'workflows/doorway.orc'
 const boundaries = ['--command-boundaries-file', 'workflows/commands.json']
 const script = resolve('workflows/check.mjs')
 const reportFile = 'build-report.json'
-const reportArgs = (state) => ['report', '--runs-root', state, '--format', 'json']
+const runIdPattern = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/
 const readJson = async (path) => JSON.parse(await readFile(path, 'utf8'))
 const saveJson = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n')
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
@@ -33,6 +33,28 @@ async function orc(args, timeout = 60000) {
 function successful(result) {
   assert.equal(result.code, 0, result.stdout + result.stderr)
   return result.stdout
+}
+
+async function reportRun(state, { expectedId, pending } = {}) {
+  const entries = await readdir(state, { withFileTypes: true }).catch((error) => {
+    if (!pending || error.code !== 'ENOENT') throw error
+    return []
+  })
+  const directories = entries.filter((entry) => entry.isDirectory())
+  assert.ok(directories.length <= 1, 'Multiple run directories in ' + state)
+  const [directory] = directories
+  if (pending && !directory) return
+  assert.ok(directory, 'Missing run directory in ' + state)
+  const id = directory.name
+  assert.match(id, runIdPattern)
+  if (expectedId) assert.equal(id, expectedId, 'Unexpected run directory in ' + state)
+
+  const result = await orc(['report', '--runs-root', state, '--run-id', id, '--format', 'json'], pending ? 5000 : 60000)
+  if (pending && result.code !== 0) return
+  const trace = JSON.parse(successful(result))
+  assert.equal(trace.run.run_id, id, 'Report returned a different run ID')
+  assert.equal(resolve(trace.run.run_root), resolve(state, id), 'Report returned a different run directory')
+  return trace
 }
 
 function entry(name, source = workflow) {
@@ -107,7 +129,7 @@ async function attempts(directory) {
 async function repair(root) {
   const { state, args } = await runArgs(root, 'repair')
   successful(await orc(args))
-  const trace = JSON.parse(successful(await orc(reportArgs(state))))
+  const trace = await reportRun(state)
   assert.equal(trace.run.status, 'completed')
   assert.equal(trace.steps.length, 2)
   const initialStep = trace.steps.find(({ identity }) => identity === 'workflow:doorway::repair / initial')
@@ -130,9 +152,8 @@ async function repair(root) {
 async function waitForSibling(state, run, centered, offset) {
   const until = Date.now() + 20000
   while (Date.now() < until) {
-    const report = await orc(reportArgs(state), 5000)
-    if (report.code === 0) {
-      const trace = JSON.parse(report.stdout)
+    const trace = await reportRun(state, { pending: true })
+    if (trace) {
       const sibling = trace.steps.find(({ call }) => call?.workspace === centered)
       const pending = trace.steps.find(({ call }) => call?.workspace === offset)
       if (sibling?.status === 'completed' && pending?.status === 'running') return trace
@@ -178,7 +199,7 @@ async function recovery(root) {
   }
   assert.equal(rejected.code, 1, rejected.stdout + rejected.stderr)
   const id = witness.run.run_id
-  const failed = JSON.parse(successful(await orc([...reportArgs(state), '--run-id', id])))
+  const failed = await reportRun(state, { expectedId: id })
   await saveJson(join(root, 'recovery-failed.json'), failed)
   assert.equal(failed.run.status, 'failed')
   assert.match(failed.run.error.message, /^json_pointer_not_found:/)
@@ -200,7 +221,7 @@ async function recovery(root) {
 
   const resume = ['resume', id, '--state-dir', state]
   successful(await orc(resume))
-  const replayed = JSON.parse(successful(await orc([...reportArgs(state), '--run-id', id])))
+  const replayed = await reportRun(state, { expectedId: id })
   await saveJson(join(root, 'recovery-resumed.json'), replayed)
   assert.equal(replayed.run.status, 'completed')
   assert.deepEqual(replayed.run.bound_inputs, failed.run.bound_inputs)
@@ -215,6 +236,7 @@ async function recovery(root) {
   const offsetSecond = offsetAttempts.find((attempt) => attempt !== offsetFirst)
   assert.equal(retried.value.report_path, join(offset, offsetSecond, 'mesh', reportFile))
   const offsetReport = await verifyCommittedReport(replayed, retried, 'offset', 'clean')
+  assert.deepEqual(incompleteReport, offsetReport, 'Offset measurements differ after resume')
   assert.ok(replayed.run.workflow_outputs.every(({ passed }) => passed))
   assert.deepEqual(replayed.run.workflow_outputs, [unchanged.value, retried.value])
   const { bundle: retained } = await verifyBundle(failed, offsetStep, incomplete.report_path)
@@ -236,7 +258,7 @@ async function makeReceipt(repair, recovery, manifest) {
   const workflowChecksum = 'sha256:' + sha256(await readFile(workflow))
   const repairId = repair.trace.run.run_id
   const recoveryId = witness.run.run_id
-  for (const id of [repairId, recoveryId]) assert.match(id, /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/)
+  for (const id of [repairId, recoveryId]) assert.match(id, runIdPattern)
   assert.notEqual(repairId, recoveryId, 'Repair and recovery must be different runs')
   for (const trace of [repair.trace, witness, failed, replayed]) {
     assert.equal(trace.run.workflow_checksum, workflowChecksum, 'Run checksum differs from doorway.orc')
