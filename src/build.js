@@ -83,6 +83,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const directory = await mkdtemp(join(root, 'build-'))
   try {
     await buildProof(directory)
+    const { packageViewer } = await import('./package.js')
+    const viewer = join(root, 'index.html')
+    await packageViewer(directory, viewer)
+    console.log('Open ' + viewer)
     console.log('Verified doorway proof in ' + directory)
   } catch (error) {
     await rmdir(directory).catch(() => {})

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>The Fern House · Doorway test</title>
+  <!-- styles -->
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div class="identity">
+        <svg class="fern-mark" viewBox="0 0 46 54" width="44" height="52" aria-hidden="true" fill="none">
+          <path d="M12 51C22 42 29 25 36 4M21 40C11 39 6 33 4 26C14 27 19 32 21 40ZM26 31C18 28 15 22 16 14C23 18 26 24 26 31ZM31 20C25 18 24 11 27 5C32 9 33 14 31 20ZM19 43C29 44 37 40 41 31C31 32 24 37 19 43ZM25 33C34 34 41 29 44 22C34 24 28 27 25 33ZM30 22C37 22 42 16 43 10C36 13 32 16 30 22Z" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h1>The Fern House</h1>
+      </div>
+      <a class="mast-link" href="#evidence">Inspect evidence <span aria-hidden="true">↓</span></a>
+    </header>
+    <main>
+      <div class="experience">
+        <figure class="walk-view">
+          <canvas id="walk" aria-label="First-person conservatory walkthrough">This browser needs canvas support to show the conservatory.</canvas>
+          <p id="viewer-message" class="viewer-message" role="status">Opening the conservatory…</p>
+        </figure>
+        <div class="actions">
+          <button id="play" type="button" class="action-primary" disabled><span aria-hidden="true">▶</span> <span id="play-label">Walk through</span></button>
+          <label class="direction">Direction
+            <select id="direction" aria-label="Walk direction">
+              <option value="forward">Forward</option>
+              <option value="reverse">Reverse</option>
+            </select>
+          </label>
+          <label class="toggle"><input id="overlay" type="checkbox"> Show collision</label>
+        </div>
+        <aside class="inspection" aria-labelledby="verdict">
+          <div class="path-verdict">
+            <p class="section-label">Selected path<span id="path-provenance"> · Injected fault</span></p>
+            <h2 id="verdict">Looks open. Walk blocked.</h2>
+            <div class="outcomes">
+              <div><span>Visible mesh</span><strong id="render-result">Clear</strong></div>
+              <div><span>Collision mesh</span><strong id="collision-result" class="failure">Blocked</strong></div>
+            </div>
+            <p id="walk-status" class="walk-status" aria-live="polite">Can you get to the next bay?</p>
+          </div>
+          <div class="plan">
+            <div class="plan-title"><h3>Floor plan</h3><span>0.60 m visitor</span></div>
+            <canvas id="plan" aria-label="Floor plan of the loaded structural meshes with the selected route, visitor position and stop">The evidence section lists the measured routes.</canvas>
+            <div class="legend"><span><i class="key-visible"></i>Visible</span><span><i class="key-collider"></i>Collider</span><span><i class="key-stop"></i>Contact</span></div>
+          </div>
+        </aside>
+        <section class="controls" aria-label="Choose a build and route">
+          <fieldset class="build-choice">
+            <legend>Build</legend>
+            <div class="build-buttons">
+              <button type="button" data-variant="sealed" aria-pressed="true">Sealed door</button>
+              <button type="button" data-variant="missing" aria-pressed="false">Missing wall</button>
+              <button type="button" data-variant="clean" aria-pressed="false">Repaired</button>
+            </div>
+            <p id="build-status" class="build-status">Injected fault · Build failed</p>
+          </fieldset>
+          <div class="route-choices">
+            <label>Scene
+              <select id="fixture">
+                <option value="centered">Centered opening</option>
+                <option value="offset">Offset opening</option>
+              </select>
+            </label>
+            <label>Route
+              <select id="probe">
+                <option value="door">Doorway</option>
+                <option value="wall">Adjacent wall</option>
+              </select>
+            </label>
+          </div>
+        </section>
+      </div>
+      <details id="evidence" class="evidence">
+        <summary>Inspect evidence</summary>
+        <div id="evidence-body"></div>
+      </details>
+    </main>
+  </div>
+  <!-- data -->
+  <!-- viewer -->
+</body>
+</html>
