@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { readdir, realpath, rename, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -47,9 +48,7 @@ async function runIdAt(directory) {
   return ids[0]
 }
 
-export async function report(directory) {
-  checkDirectory(directory)
-  const { runId } = await json(join(directory, 'launch.json'))
+async function readReport(directory, runId) {
   assert.ok(runId, 'No bound vent run')
   assert.equal(await runIdAt(directory), runId, 'Unexpected run ID')
   const state = join(directory, 'state')
@@ -60,9 +59,20 @@ export async function report(directory) {
   return trace
 }
 
-export async function checkedLaunch(directory, trace) {
+async function readLaunch(directory) {
   checkDirectory(directory)
-  const launch = await json(join(directory, 'launch.json'))
+  return json(join(directory, 'launch.json'))
+}
+
+export async function report(directory) {
+  return readReport(directory, (await readLaunch(directory)).runId)
+}
+
+export async function checkedLaunch(directory, trace) {
+  return validateLaunch(directory, trace, await readLaunch(directory))
+}
+
+async function validateLaunch(directory, trace, launch) {
   const inputs = await json(join(directory, 'inputs.json'))
   assert.deepEqual(inputs, { job: launch.job }, 'Changed launch inputs')
   const { run } = trace
@@ -73,6 +83,10 @@ export async function checkedLaunch(directory, trace) {
   assert.equal(run.workflow_checksum, 'sha256:' + launch.sourceSha)
   assert.ok(!Object.hasOwn(run, 'programs'), 'Rebased vent run')
   const header = await json(join(directory, 'state', launch.runId, 'run.json'))
+  assert.equal(header.run_id, launch.runId)
+  assert.equal(resolve(header.result_root), resolve(run.run_root))
+  assert.deepEqual(header.bound_inputs, inputs)
+  assert.equal(header.workflow_checksum, run.workflow_checksum)
   assert.equal(header.program_digest, launch.programDigest)
   assert.equal(header.workflow_file, source)
   assert.equal(header.resume_request.input_file, join(directory, 'inputs.json'))
@@ -83,6 +97,15 @@ export async function checkedLaunch(directory, trace) {
   assert.equal(await realpath(path), launch.node.path)
   assert.equal(digest, 'sha256:' + launch.node.digest)
   return launch
+}
+
+async function bindRun(directory, launch) {
+  const file = join(directory, 'launch.json')
+  const temporary = file + '.' + randomUUID()
+  await save(temporary, launch)
+  assert.equal(JSON.stringify(await readLaunch(directory)), JSON.stringify({ ...launch, runId: null }),
+    'Launch already bound or changed')
+  await rename(temporary, file)
 }
 
 function completed(trace) {
@@ -108,16 +131,18 @@ export async function record(directory, brief) {
     launch.runId = await runIdAt(directory)
     if (done) break
   }
-  if (launch.runId) {
-    await save(file + '.tmp', launch)
-    await rename(file + '.tmp', file)
-  }
+  if (launch.runId) await bindRun(directory, launch)
   await run
   return completed(await report(directory))
 }
 
-async function checkCommitted(directory, step) {
-  const { value, call } = step
+async function checkCommitted(directory, runId, step) {
+  const { value, call, identity, attempt } = step
+  assert.ok(Number.isSafeInteger(attempt) && attempt > 0, 'Invalid command attempt')
+  const result = join('effects', sha256(identity), 'attempt-' + attempt, 'result.json')
+  assert.equal(step.result_path, result, 'Unexpected runtime result path')
+  const bytes = await readPrivate(join(directory, 'state', runId, result))
+  assert.equal('sha256:' + sha256(bytes), step.result_digest, 'Changed runtime result digest')
   const slot = {
     export_stock: 'stock', export_revision: 'revision', repair: 'repair',
     inspect: (value.route_sha ? 'revision/' : 'stock/') + value.role,
@@ -125,16 +150,21 @@ async function checkCommitted(directory, step) {
   const ref = value.glb ?? value.measurement ?? value.evidence
   await readArtifact(directory, slot, ref)
   const bundle = await readPrivate(join(dirname(ref.path), 'bundle.json'))
-  assert.equal('sha256:' + sha256(bundle), step.result_digest, 'Changed command bundle digest')
+  assert.deepEqual(bundle, bytes, 'Changed private command bundle')
   assert.deepEqual(JSON.parse(bundle), value)
 }
 
 export async function resume(directory) {
-  const trace = await report(directory)
-  const { runId } = await checkedLaunch(directory, trace)
+  const launch = await readLaunch(directory)
+  const unbound = launch.runId === null
+  if (unbound) launch.runId = await runIdAt(directory)
+  const { runId } = launch
+  const trace = await readReport(directory, runId)
+  await validateLaunch(directory, trace, launch)
   for (const step of trace.steps) {
-    if (step.status === 'completed') await checkCommitted(directory, step)
+    if (step.status === 'completed') await checkCommitted(directory, runId, step)
   }
+  if (unbound) await bindRun(directory, launch)
   if (trace.run.status === 'completed') return completed(trace)
   await orc('resume', runId, '--state-dir', join(directory, 'state'), ...flags)
   return completed(await report(directory))

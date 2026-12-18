@@ -195,6 +195,7 @@ async function recovery({ record, resume, report }) {
   for (const [file, expected] of [
     [join(retry, 'inputs.json'), /Changed launch inputs/],
     [sibling.value.measurement.path, /digest/],
+    [join(failed.run.run_root, sibling.result_path), /runtime result digest/],
     ['src/vent/brief.js', /Changed vent launch/],
   ]) {
     const bytes = await readFile(file)
@@ -205,7 +206,20 @@ async function recovery({ record, resume, report }) {
       await writeFile(file, bytes)
     }
   }
+  const file = join(retry, 'launch.json')
+  const launch = await json(file)
+  await save(file, { ...launch, runId: 'wrong-run' })
+  await assert.rejects(resume(retry), /Unexpected run ID/)
+  assert.equal((await json(file)).runId, 'wrong-run')
+  const unbound = { ...launch, runId: null }
+  await save(file, { ...unbound, programDigest: 'different' })
+  await assert.rejects(resume(retry), /Changed vent launch/)
+  assert.equal((await json(file)).runId, null)
+  await save(file, unbound)
+  await save(file + '.tmp', launch)
+  await assert.rejects(report(retry), /No bound vent run/)
   const resumed = await resume(retry)
+  assert.deepEqual(await json(file), launch)
   await save('resumed.json', resumed)
   checkOutcome(resumed, 'release', 'revision-pass', 7)
   for (const trace of [before, failed, resumed]) {
