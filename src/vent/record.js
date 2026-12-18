@@ -76,12 +76,22 @@ async function validateLaunch(directory, trace, launch) {
   const inputs = await json(join(directory, 'inputs.json'))
   assert.deepEqual(inputs, { job: launch.job }, 'Changed launch inputs')
   const { run } = trace
-  assert.deepEqual(launch, await launchFor(directory, launch.job.brief, run.run_id), 'Changed vent launch')
+  assert.equal(run.run_id, launch.runId)
+  const expected = await launchFor(directory, launch.job.brief, run.run_id)
+  assert.equal(launch.sourceSha, expected.sourceSha, 'Changed vent launch source')
+  assert.equal(launch.manifestSha, expected.manifestSha, 'Changed vent launch manifest')
+  assert.deepEqual(launch.tools, expected.tools, 'Changed vent launch command closure')
+  assert.deepEqual(launch, expected, 'Changed vent launch')
   assert.equal(resolve(run.run_root), resolve(directory, 'state', launch.runId))
   assert.equal(run.workflow_file, source)
   assert.deepEqual(run.bound_inputs, inputs)
   assert.equal(run.workflow_checksum, 'sha256:' + launch.sourceSha)
   assert.ok(!Object.hasOwn(run, 'programs'), 'Rebased vent run')
+  await checkHeader(directory, launch, run, inputs)
+  return launch
+}
+
+async function checkHeader(directory, launch, run, inputs) {
   const header = await json(join(directory, 'state', launch.runId, 'run.json'))
   assert.equal(header.run_id, launch.runId)
   assert.equal(resolve(header.result_root), resolve(run.run_root))
@@ -89,14 +99,16 @@ async function validateLaunch(directory, trace, launch) {
   assert.equal(header.workflow_checksum, run.workflow_checksum)
   assert.equal(header.program_digest, launch.programDigest)
   assert.equal(header.workflow_file, source)
-  assert.equal(header.resume_request.input_file, join(directory, 'inputs.json'))
-  assert.equal(header.resume_request.command_boundaries_path, manifest)
+  assert.deepEqual(header.resume_request, {
+    command_boundaries_path: manifest, entry_workflow: 'vent::build', imported_workflow_bundles_path: null,
+    input_file: join(directory, 'inputs.json'), input_overrides: {}, prompt_externs_path: null,
+    provider_externs_path: null, source_roots: [dirname(source)],
+  }, 'Changed resume request')
   assert.deepEqual(Object.keys(header.interpreters), ['node'])
   const { path, digest } = header.interpreters.node
   assert.ok(isAbsolute(path))
   assert.equal(await realpath(path), launch.node.path)
   assert.equal(digest, 'sha256:' + launch.node.digest)
-  return launch
 }
 
 async function bindRun(directory, launch) {
@@ -133,13 +145,21 @@ export async function record(directory, brief) {
   }
   if (launch.runId) await bindRun(directory, launch)
   await run
-  return completed(await report(directory))
+  return completedReport(directory)
 }
 
-async function checkCommitted(directory, runId, step) {
+async function completedReport(directory) {
+  const trace = completed(await report(directory))
+  await checkedLaunch(directory, trace)
+  return trace
+}
+
+export async function checkCommitted(directory, runId, step) {
   const { value, call, identity, attempt } = step
+  assert.equal(step.status, 'completed')
   assert.ok(Number.isSafeInteger(attempt) && attempt > 0, 'Invalid command attempt')
-  const result = join('effects', sha256(identity), 'attempt-' + attempt, 'result.json')
+  const folder = join('effects', sha256(identity), 'attempt-' + attempt)
+  const result = join(folder, 'result.json')
   assert.equal(step.result_path, result, 'Unexpected runtime result path')
   const bytes = await readPrivate(join(directory, 'state', runId, result))
   assert.equal('sha256:' + sha256(bytes), step.result_digest, 'Changed runtime result digest')
@@ -148,10 +168,13 @@ async function checkCommitted(directory, runId, step) {
     inspect: (value.route_sha ? 'revision/' : 'stock/') + value.role,
   }[call.command]
   const ref = value.glb ?? value.measurement ?? value.evidence
-  await readArtifact(directory, slot, ref)
+  assert.deepEqual(ref, { path: ref.path, sha: ref.sha }, 'Invalid artifact reference')
+  const artifact = await readArtifact(directory, slot, ref)
   const bundle = await readPrivate(join(dirname(ref.path), 'bundle.json'))
   assert.deepEqual(bundle, bytes, 'Changed private command bundle')
   assert.deepEqual(JSON.parse(bundle), value)
+  const input = await json(join(directory, 'state', runId, folder, 'inputs.json'))
+  return { input, artifact, artifactDigest: ref.sha }
 }
 
 export async function resume(directory) {
@@ -162,10 +185,13 @@ export async function resume(directory) {
   const trace = await readReport(directory, runId)
   await validateLaunch(directory, trace, launch)
   for (const step of trace.steps) {
-    if (step.status === 'completed') await checkCommitted(directory, runId, step)
+    if (step.status === 'completed') {
+      const { input } = await checkCommitted(directory, runId, step)
+      assert.deepEqual(input.job, launch.job, 'Changed command job')
+    }
   }
   if (unbound) await bindRun(directory, launch)
   if (trace.run.status === 'completed') return completed(trace)
   await orc('resume', runId, '--state-dir', join(directory, 'state'), ...flags)
-  return completed(await report(directory))
+  return completedReport(directory)
 }
