@@ -118,14 +118,6 @@ function worldGeometry(scene) {
   return { triangles, witnesses }
 }
 
-function measureBounds(witnesses, matches) {
-  const bounds = new Box3()
-  for (const [name, part] of witnesses) {
-    if (matches(name)) bounds.union(part)
-  }
-  return bounds
-}
-
 function measurement(label, expectedMeters, measuredMeters, errorMeters, extra, tolerance) {
   const passed = errorMeters !== null && errorMeters <= tolerance
   const diagnostic = measuredMeters === null ? 'Missing ' + label + ' witness' :
@@ -135,15 +127,21 @@ function measurement(label, expectedMeters, measuredMeters, errorMeters, extra, 
 
 function dimensions(witnesses, { jambX, spanMeters, toleranceMeters }) {
   const jambs = ['left', 'right'].map((side, i) => {
-    const bounds = measureBounds(witnesses, (name) => name.startsWith('wall-jamb-' + side + '-'))
-    const xRange = bounds.isEmpty() ? null : [bounds.min.x, bounds.max.x]
-    const midpoint = xRange ? (xRange[0] + xRange[1]) / 2 : null
-    const error = xRange ? Math.max(...xRange.map((x) => Math.abs(x - jambX[i]))) : null
+    const patches = [0, 1].map((row) => `wall-jamb-${side}-${row}`)
+    const missing = patches.filter((name) => witnesses.get(name)?.isEmpty() !== false)
+    if (missing.length) {
+      return measurement(`${side} jamb (${missing.join(', ')})`, jambX[i], null, null,
+        { side, xRange: null }, toleranceMeters)
+    }
+    const [lower, upper] = patches.map((name) => witnesses.get(name))
+    const xRange = [Math.min(lower.min.x, upper.min.x), Math.max(lower.max.x, upper.max.x)]
+    const midpoint = (xRange[0] + xRange[1]) / 2
+    const error = Math.max(...xRange.map((x) => Math.abs(x - jambX[i])))
     return measurement(side + ' jamb', jambX[i], midpoint, error, { side, xRange }, toleranceMeters)
   })
 
-  const bounds = measureBounds(witnesses, (name) => name === 'return-end')
-  const yEndpoints = bounds.isEmpty() ? null : [bounds.min.y, bounds.max.y]
+  const bounds = witnesses.get('return-end')
+  const yEndpoints = !bounds || bounds.isEmpty() ? null : [bounds.min.y, bounds.max.y]
   const height = yEndpoints ? yEndpoints[1] - yEndpoints[0] : null
   const error = height === null ? null : Math.abs(height - spanMeters)
   const span = measurement('return span', spanMeters, height, error, { yEndpoints }, toleranceMeters)

@@ -51,6 +51,7 @@ async function verifyReport(result, fixture, variant) {
     render_triangles: report.exports.environment.triangles,
     report_path: result.report_path,
   })
+  return report
 }
 
 async function verifyBundle(trace, step, reportPath) {
@@ -146,7 +147,7 @@ async function recovery(root) {
   const [offsetFirst] = offsetBefore
   const incomplete = await verifyBundle(failed, offsetStep, join(offset, offsetFirst, 'mesh', reportFile))
   assert.equal(Object.hasOwn(incomplete, 'door_open'), false)
-  await verifyReport({ ...incomplete, door_open: true }, 'offset', 'clean')
+  const incompleteReport = await verifyReport({ ...incomplete, door_open: true }, 'offset', 'clean')
   assert.equal(centeredStep.value.report_path, join(centered, centeredFirst, 'mesh', reportFile))
   assert.deepEqual(await verifyBundle(failed, centeredStep, centeredStep.value.report_path), centeredStep.value)
   await verifyReport(centeredStep.value, 'centered', 'clean')
@@ -175,7 +176,9 @@ async function recovery(root) {
   await verifyReport(retried.value, 'offset', 'clean')
   assert.ok(replayed.run.workflow_outputs.every(({ passed }) => passed))
   assert.deepEqual(replayed.run.workflow_outputs, [unchanged.value, retried.value])
-  assert.deepEqual(await readJson(join(offset, offsetFirst, 'mesh-check.json')), incomplete)
+  const retained = await verifyBundle(failed, offsetStep, incomplete.report_path)
+  assert.deepEqual(retained, incomplete)
+  assert.deepEqual(await verifyReport({ ...retained, door_open: true }, 'offset', 'clean'), incompleteReport)
   console.log('Replayed run ' + id + ' with ' + [cli, ...prefix, ...resume].map(shellArg).join(' '))
 }
 

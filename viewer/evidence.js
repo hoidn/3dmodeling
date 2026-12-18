@@ -2,6 +2,7 @@ import { decode } from './structure.js'
 
 const columns = [['environment', 'Visible mesh'], ['collision', 'Collision mesh']]
 const number = new Intl.NumberFormat('en')
+const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 2 })
 const label = (text) => text[0].toUpperCase() + text.slice(1)
 const meters = (value) => value == null ? 'Missing' : value.toFixed(2) + ' m'
 const result = (route) => route.observedPass == null ? 'Unknown' : route.observedPass ? 'Clear' : 'Blocked'
@@ -51,12 +52,15 @@ function downloadLink(section, text, filename, content, type) {
 
 export function showEvidence(body, entry, assets) {
   const { report } = entry
+  const { reduction } = report
   const { dense, environment, collision } = report.exports
   const labels = [['Dense input', dense], ['Visible mesh', environment], ['Collision mesh', collision]]
+  const measured = reduction.fraction === null ? 'unavailable' : percent.format(reduction.fraction)
   const heading = '<h3>Stored structural triangles</h3><p><strong>' +
     number.format(dense.triangles) + ' → ' + number.format(environment.triangles) +
-    '</strong> from dense input to visible export (' + (100 * report.reduction.fraction).toFixed(2) +
-    '% fewer). The conservatory dressing is excluded.</p>'
+    '</strong> from dense input to visible export. Reduction ' + measured + ' · ' +
+    percent.format(reduction.minimum) + ' minimum · ' + pass(reduction.passed) +
+    '. Counts exclude the conservatory dressing.</p>'
   const counts = table('Triangle counts', ['Asset', 'Total', 'Wall only', 'GLB validation'],
     labels.map(([name, asset]) => [name, number.format(asset.triangles), number.format(asset.wallTriangles),
       pass(asset.validation.passed)]))

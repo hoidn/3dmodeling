@@ -149,6 +149,31 @@ test('GLB node transforms affect witness measurements in world space', async (t)
   assert.ok(Math.abs(span.measuredMeters - 1.9) < 1e-6)
 })
 
+for (const [file, side, row] of [['environment', 'left', 0], ['collision', 'right', 1]]) {
+  const name = `wall-jamb-${side}-${row}`
+  test(`${file} requires the ${name} witness even with the other strip present`, async (t) => {
+    const { directory } = await attempt(t, spec, 'clean')
+    await transformExport(join(directory, file + '.glb'), (scene) => {
+      assert.ok(scene.getObjectByName(`wall-jamb-${side}-${1 - row}`))
+      scene.getObjectByName(name).removeFromParent()
+    })
+
+    const report = await evaluate(directory, spec)
+    const { validation, dimensions } = report.exports[file]
+    const jamb = dimensions.jambs.find((witness) => witness.side === side)
+    const other = file === 'environment' ? 'collision' : 'environment'
+    assert.equal(validation.passed, true)
+    assert.equal(report.doorOpen, true)
+    assert.equal(report.wallSolid, true)
+    assert.equal(report.exports[other].dimensions.passed, true)
+    assert.equal(dimensions.span.passed, true)
+    assert.ok(dimensions.jambs.find((witness) => witness.side !== side).passed)
+    assert.equal(jamb.passed, false)
+    assert.ok(jamb.diagnostic.includes(name))
+    assert.equal(report.passed, false)
+  })
+}
+
 test('contact elsewhere on the path cannot stand in for the adjacent wall', async (t) => {
   const { directory } = await attempt(t, spec, 'clean')
   await transformExport(join(directory, 'collision.glb'), (scene) => {
