@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { validateBytes } from 'gltf-validator'
 import { Mesh } from 'three'
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js'
 import { readWall } from '../src/local-glb.js'
@@ -57,6 +58,26 @@ test('reads indexed and unindexed world triangles and hashes the exact source by
   }
   const bytes = await new GLTFExporter().parseAsync(makeWallScene(), { binary: true })
   assert.equal((await readWall(new File([bytes], 'wall-with-normals-and-uvs.glb'))).triangles.length, 36)
+})
+
+test('reads a strided position view without final padding and hashes the original GLB', async () => {
+  const { document } = fixture({ indices: null })
+  const binary = Buffer.alloc(44)
+  binary.writeFloatLE(1, 16)
+  binary.writeFloatLE(1, 36)
+  document.buffers[0].byteLength = binary.length
+  Object.assign(document.bufferViews[0], { byteLength: binary.length, byteStride: 16 })
+  const file = glbFile(document, binary)
+  const original = Buffer.from(await file.arrayBuffer())
+  const { issues } = await validateBytes(original, { format: 'glb' })
+  assert.equal(issues.numErrors, 0)
+  assert.equal(issues.numWarnings, 0)
+
+  const { triangles, sha256 } = await readWall(file)
+  assert.equal(triangles.length, 1)
+  const { a, b, c } = triangles[0].triangle
+  assert.deepEqual([a, b, c].map((point) => point.toArray()), [[0, 0, 0], [1, 0, 0], [0, 1, 0]])
+  assert.equal(sha256, createHash('sha256').update(original).digest('hex'))
 })
 
 test('shared mesh copies drop extras while geometry and the source hash are preserved', async (t) => {

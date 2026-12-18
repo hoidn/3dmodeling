@@ -2,8 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
-import { Box3, BoxGeometry, BufferGeometry, Float32BufferAttribute, Line3, Mesh, MeshStandardMaterial,
-  Scene, Triangle, Vector3 } from 'three'
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardMaterial, Scene } from 'three'
 import { checkPaths, probeSpec, waistSegments, worldGeometry } from '../src/paths.js'
 import { loadWall, writeWall } from './wall.mjs'
 
@@ -58,16 +57,14 @@ test('coplanar waist face keeps its positive-X edges for visible support', () =>
   addTriangles([
     [[-0.8, 0.3, 0.88], [-0.8, 1.5, 0.88], [-0.8, 1.5, 1.12]],
     [[-0.8, 0.3, 0.88], [-0.8, 1.5, 1.12], [-0.8, 0.3, 1.12]],
+    [[-1.3, 0.97, 0.88], [-1.3, 0.97, 1.12], [-1.25, 0.97, 1]],
   ])
 
   const triangles = worldGeometry(scene).triangles
-  const points = [[-1.3, 0.97, 0.88], [-1.3, 0.97, 1.12], [-1.25, 0.97, 1]]
-    .map((point) => new Vector3(...point))
-  triangles.push({ triangle: new Triangle(...points), bounds: new Box3().setFromPoints(points),
-    sides: points.map((point, index) => new Line3(point, points[(index + 1) % points.length])) })
-  const supportEdges = waistSegments(triangles).filter((segment) =>
-    segment.every((point) => point[0] > -1.7) && Math.abs(segment[0][0] - segment[1][0]) > 0)
-  assert.ok(supportEdges.length > 0)
+  const coplanarEdges = waistSegments(triangles).filter((segment) =>
+    segment.every(([x]) => x > -1.7 && x < -1.2))
+  assert.equal(coplanarEdges.length, 3)
+  assert.equal(coplanarEdges.filter(([a, b]) => a[0] !== b[0]).length, 2)
 
   const result = checkPaths(triangles, triangles, probeSpec(-2, -0.8, 1, 0.24))
   assert.equal(result.support.passed, true)

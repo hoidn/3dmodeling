@@ -28,6 +28,8 @@ Choose **Check your own doorway** to reproduce the failure with fresh measuremen
 2. Use **Choose wall files** to load either or both exports and enter the four measured coordinates. Put **Door X** at the opening centre and **Solid wall X** within an adjacent solid section. Enter the midpoint between the wall faces for **Wall centre Z** and their distance for **Wall thickness**.
 3. Select **Check paths**. Compare the selected path to the overall result and inspect all eight rows. For a wrong-depth stop, compare expected and measured Z. Use the plan and the striped collider overlay to locate a barrier. Select just the changed GLB to verify a repair. **Download check results (JSON)** saves the measurements and hashes so you can associate them with the exact exports.
 
+The waist-height plan marks the capsule centre at the first stop. A low, off-centre barrier can be below the plan's slice and outside the first-person view at that stop.
+
 | Example | Door X | Solid wall X | Wall centre Z | Wall thickness |
 | --- | ---: | ---: | ---: | ---: |
 | Centered opening | 3.00 m | 4.00 m | 3.00 m | 0.24 m |

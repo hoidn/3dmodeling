@@ -260,9 +260,20 @@ export async function readWall(file) {
   const manager = new LoadingManager().setURLModifier(() => reject('External and data URIs are unsupported'))
   const loader = new GLTFLoader(manager)
   // Shared mesh clones deep-copy userData, so drop extras before the loader builds them.
-  loader.register(({ json }) => ({
+  loader.register((parser) => ({
     name: 'doorwayGeometryOnly',
-    beforeRoot: () => stripExtras(json),
+    beforeRoot: () => stripExtras(parser.json),
+    loadBufferView(index) {
+      const { byteLength, byteStride } = parser.json.bufferViews[index]
+      const remainder = byteStride && byteLength % byteStride
+      if (!remainder) return null
+      // Three.js reads the full final stride even when a validated GLB omits trailing padding.
+      return parser.loadBufferView(index).then((buffer) => {
+        const padded = new Uint8Array(byteLength + byteStride - remainder)
+        padded.set(new Uint8Array(buffer))
+        return padded.buffer
+      })
+    },
   }))
   const { scene } = await loader.parseAsync(bytes.buffer, '')
   const triangles = extractTriangles(scene)
