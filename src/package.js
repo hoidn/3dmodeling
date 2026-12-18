@@ -17,7 +17,7 @@ async function embedCase(proof, { fixture, variant, directory, report }, assets)
   return { fixture, variant, report, assets: Object.fromEntries(hashes) }
 }
 
-export async function packageViewer(proof, output) {
+export async function packageViewer(proof, output, receipt) {
   const licensePaths = ['three/LICENSE', 'gltf-validator/LICENSE', 'gltf-validator/NOTICES']
   const [manifest, template, css, licenses, bundle] = await Promise.all([
     readFile(join(proof, 'build-report.json'), 'utf8').then(JSON.parse),
@@ -37,7 +37,8 @@ export async function packageViewer(proof, output) {
   ])
   const assets = {}
   const cases = await Promise.all(manifest.cases.map((entry) => embedCase(proof, entry, assets)))
-  const data = JSON.stringify({ cases, assets: Object.fromEntries(Object.entries(assets).sort()) }).replaceAll('<', '\\u003c')
+  const data = JSON.stringify({ cases, assets: Object.fromEntries(Object.entries(assets).sort()), receipt })
+    .replaceAll('<', '\\u003c')
   const licenseText = licenses.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   const html = template
     .replace('<!-- styles -->', () => '<style>' + css + '</style>')

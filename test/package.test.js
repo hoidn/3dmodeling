@@ -26,7 +26,9 @@ test('the movable viewer embeds the report and the exact measured GLBs for every
   const licenseText = licenses?.replaceAll('&lt;', '<').replaceAll('&amp;', '&')
   for (const source of sources) assert.ok(licenseText?.includes(source), 'Missing complete inline license or notices')
   const [, json] = html.match(/<script id="doorway-data" type="application\/json">([^<]+)<\/script>/)
-  const { cases, assets } = JSON.parse(json)
+  const data = JSON.parse(json)
+  assert.equal(Object.hasOwn(data, 'receipt'), false)
+  const { cases, assets } = data
   assert.equal(cases.length, 6)
   for (const [index, entry] of cases.entries()) {
     assert.deepEqual(entry.report, manifest.cases[index].report)
@@ -38,6 +40,11 @@ test('the movable viewer embeds the report and the exact measured GLBs for every
   }
   const hashes = manifest.cases.flatMap(({ report }) => Object.values(report.exports).map(({ sha256 }) => sha256))
   assert.deepEqual(Object.keys(assets).sort(), [...new Set(hashes)].sort())
+  const receipt = { label: '</script>' }
+  await packageViewer(proof, output, receipt)
+  const [, recorded] = (await readFile(output, 'utf8'))
+    .match(/<script id="doorway-data" type="application\/json">([^<]+)<\/script>/)
+  assert.deepEqual(JSON.parse(recorded).receipt, receipt)
   const first = manifest.cases[0]
   await writeFile(join(proof, first.directory, first.report.exports.collision.file), 'Replaced mesh')
   await assert.rejects(packageViewer(proof, output), /Mesh differs from its report/)
