@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { copyFile, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
@@ -41,14 +41,14 @@ const state = (page) => page.evaluate(() => ventWorkshop.getState())
 const ready = (page) => page.waitForFunction(() => window.ventWorkshop?.getState().ready)
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 
-async function open(viewport, mobile) {
+async function open(viewport, mobile, location = url) {
   const context = await browser.newContext({
     viewport, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1,
     offline: true, serviceWorkers: 'block', reducedMotion: 'reduce', acceptDownloads: true,
   })
   await context.route('**/*', (route) => {
     const target = route.request().url()
-    if (target === url || target.startsWith('data:') || target.startsWith('blob:')) return route.continue()
+    if (target === location || target.startsWith('data:') || target.startsWith('blob:')) return route.continue()
     failures.push('Unexpected request ' + target)
     return route.abort()
   })
@@ -63,7 +63,7 @@ async function open(viewport, mobile) {
   page.on('console', (message) => {
     if (message.type() === 'error') failures.push(message.text())
   })
-  await page.goto(url)
+  await page.goto(location)
   await ready(page)
   return page
 }
@@ -198,7 +198,26 @@ async function geometry(page) {
   assert.ok(box.angle < box.height && box.detail < box.trace, 'Mechanism and controls go before evidence')
 }
 
+async function assertHoldSource() {
+  // The default recorded briefs cannot produce this hold. Change only the browser fixture.
+  const receipt = { ...receipts[0], decision: 'hold', reason: 'failed-premise', releasedSha: null }
+  const encoded = JSON.stringify({ receipts: [receipt], assets }).replaceAll('<', '\\u003c')
+  const fixture = join(captures, 'decision-fixture.html')
+  const transfer = /(<script id="vent-data" type="application\/json">).*?(<\/script>)/s
+  await writeFile(fixture, html.replace(transfer, (_, openTag, closeTag) => openTag + encoded + closeTag))
+  const page = await open({ width: 1440, height: 900 }, false, pathToFileURL(fixture).href)
+  await button(page, 'Hold · pure decision').click()
+  const selected = page.locator('#source-code [aria-current="true"]')
+  const line = await selected.textContent()
+  assert.match(line, /^\s*\(hold history "failed-premise"\)/)
+  const number = receipt.source.split('\n').indexOf(line) + 1
+  assert.equal(await page.locator('#trace-location').textContent(),
+    'workflows/vent/vent.orc:' + number + ':' + (line.indexOf('(hold') + 1))
+  await page.context().close()
+}
+
 try {
+  await assertHoldSource()
   const desktop = await open({ width: 1440, height: 900 }, false)
   await geometry(desktop)
   await desktop.screenshot({ path: join(captures, 'desktop-contact.png'), fullPage: true })
@@ -247,6 +266,22 @@ const beforeHTML = await readFile(single)
 const memo = resolve(before.run.run_root, 'memo.jsonl')
 const beforeMemo = await readFile(memo)
 await rename(brief, join(captures, 'moved-input.json'))
+const stage = await mkdtemp(join(batch, '.workshop-'))
+const staged = join(stage, 'index.html')
+await writeFile(staged, 'interrupted write')
+const link = join(batch, '.workshop-link01')
+await symlink(resolve(stage), link)
+await assert.rejects(showcase('--resume', batch), /Unexpected workshop member/)
+await rm(link)
+await rm(staged)
+await symlink(resolve(single), staged)
+await assert.rejects(showcase('--resume', batch), /Unexpected workshop member/)
+await rm(staged)
+const unexpected = join(stage, 'unexpected')
+await writeFile(unexpected, 'foreign bytes')
+await assert.rejects(showcase('--resume', batch), /Unexpected workshop member/)
+await rm(unexpected)
+await writeFile(staged, 'interrupted write')
 assert.equal(published(await showcase('--resume', resolve(batch))), single)
 assert.deepEqual(await readFile(memo), beforeMemo)
 assert.deepEqual(await readFile(single), beforeHTML)

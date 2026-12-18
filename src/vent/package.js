@@ -1,12 +1,23 @@
 import { build } from 'esbuild'
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { verify } from './verify.js'
 
 const source = (path) => new URL(path, import.meta.url)
 const viewer = (path) => source('../../viewer/vent/' + path)
+const stagePrefix = '.workshop-'
 const licenses = ['three/LICENSE', 'gltf-validator/LICENSE', 'gltf-validator/NOTICES']
+
+export async function isWorkshopStage(directory, entry) {
+  if (!entry.isDirectory() || !entry.name.startsWith(stagePrefix)) return false
+  if (!/^[A-Za-z0-9]{6}$/.test(entry.name.slice(stagePrefix.length))) return false
+  const path = join(directory, entry.name)
+  const stat = await lstat(path)
+  if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077)) return false
+  const files = await readdir(path, { withFileTypes: true })
+  return files.every((file) => file.name === 'index.html' && file.isFile())
+}
 
 export async function packageWorkshop(directories, output) {
   const assets = {}
@@ -38,7 +49,7 @@ export async function packageWorkshop(directories, output) {
     .replace('<!-- viewer -->', () => '<template id="vent-licenses">' + licenseText + '</template>\n<script>' +
       bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>')
 
-  const stage = await mkdtemp(join(dirname(output), '.workshop-'))
+  const stage = await mkdtemp(join(dirname(output), stagePrefix))
   try {
     const staged = join(stage, 'index.html')
     await writeFile(staged, html)

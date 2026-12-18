@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, relative, resolve } from 'node:path'
 import { checkedDirectory, readPrivate, recipe, root, sha256 } from './artifacts.js'
 import { validateBrief } from './brief.js'
-import { packageWorkshop } from './package.js'
+import { isWorkshopStage, packageWorkshop } from './package.js'
 import { record, resume } from './record.js'
 
 const parent = 'runs/vent'
@@ -51,6 +51,8 @@ async function existingMembers(directory, folders) {
   const entries = await readdir(directory, { withFileTypes: true })
   for (const entry of entries) {
     if (['batch.json', 'index.html'].includes(entry.name) && entry.isFile()) continue
+    // Resume verifies the original members after an interrupted publication.
+    if (await isWorkshopStage(directory, entry)) continue
     assert.ok(folders.includes(entry.name) && entry.isDirectory(), 'Unexpected workshop member ' + entry.name)
     present.add(entry.name)
   }

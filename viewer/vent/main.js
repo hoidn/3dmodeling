@@ -577,10 +577,12 @@ function showTrace(step) {
     row.setAttribute('aria-pressed', String(receipt.steps[index] === step))
   }
   if (!step) {
-    const marker = '"' + receipt.reason + '"'
+    const form = receipt.decision === 'hold'
+      ? `(hold history "${receipt.reason}")`
+      : `(record-update history :decision "release" :reason "${receipt.reason}"`
     const lines = receipt.source.split('\n')
-    const index = lines.findIndex((line) => line.includes(marker))
-    codeLocation(index + 1, lines[index].indexOf(marker) + 1)
+    const index = lines.findIndex((line) => line.includes(form))
+    codeLocation(index + 1, lines[index].indexOf(form) + 1)
     setDetails([['Kind', 'Pure decision'], ['Outcome', outcomes[receipt.reason].join(' · ')],
       ['Selected GLB', receipt.releasedSha ?? 'Withheld'], ['Program', receipt.programDigest]])
     return
