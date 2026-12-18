@@ -16,9 +16,17 @@ npm test
 npm run build
 ```
 
-Open `runs/doorway/index.html` in a browser with WebGL 2. You can move the single HTML file and open it offline. Once the dependencies are installed, both the build and playback run locally without agent-orchestration, model access, credentials or network services. The simplifier uses the rectangular face grids of the two public fixtures. Arbitrary meshes, photo reconstruction and general compiler qualification are future work. [Worked examples](examples/compiler.md)
+Open `runs/doorway/index.html` in a current browser. You can move the single HTML file and open it offline. The first-person view uses WebGL 2. The plan, path checks and JSON download also work without it. Once the dependencies are installed, both the build and playback run locally without agent-orchestration, model access, credentials or network services. The simplifier uses the rectangular face grids of the two public fixtures. Arbitrary meshes, photo reconstruction and general compiler qualification are future work. [Worked examples](examples/compiler.md)
 
 Run `CHROMIUM_PATH=/path/to/chromium npm run test:browser` after the build to verify playback in a local Chromium. The optional `npm run test:orc` uses a separately installed CLI to run the typed rebuild and resume demonstration. [Orchestration walkthrough and CLI setup](examples/orchestration.md)
+
+## Check your own doorway offline
+
+Choose **Check your own doorway** beside the walkthrough title. The bundled example replays a walk stopped by an injected collider. Choose **Use repaired collider** to replace that export and replay the same route. The visible wall and probe coordinates stay in place.
+
+Choose **Visible wall GLB** and **Collision GLB** for your own aligned exports. Enter the four measurements in metres and select **Check paths**. To verify a repair, select just the changed export, even if it has the same filename, and check again. The report shows the two doorway sweeps, the two adjacent wall sweeps and their first stops for each export. **Download check results (JSON)** saves the measurements and source SHA-256 hashes. **Reset to example** reloads the injected fault for the selected scene.
+
+A pass covers these two measured paths, in both directions, in both exports. Use a static wall section with one opening, 4 MiB and 20,000 triangles maximum per export. Files stay in the current tab and the checks run offline. [Export recipe, sample coordinates and limits](examples/orchestration.md#check-local-wall-exports)
 
 ## What kind of images do you have?
 

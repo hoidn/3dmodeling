@@ -20,14 +20,27 @@ export function exampleWalls(cases, assets, { id, doorCenter, wallProbeX, wallZ,
   }
 }
 
+export function readProbeInputs(fields) {
+  const values = fields.map(([, input]) => {
+    const value = input.valueAsNumber
+    if (!Number.isFinite(value)) throw new Error(input.labels[0].textContent.trim() + ' needs a number in metres.')
+    return value
+  })
+  return probeSpec(...values)
+}
+
 export async function checkWalls(sources, spec, previous) {
   const kinds = [['environment', 'Visible wall GLB'], ['collision', 'Collision GLB']]
   const walls = Object.fromEntries(await Promise.all(kinds.map(async ([kind, title]) => {
     if (previous?.sources[kind] === sources[kind]) return [kind, previous.walls[kind]]
+    const { file } = sources[kind]
     try {
-      return [kind, await readWall(sources[kind].file)]
+      return [kind, await readWall(file)]
     } catch (error) {
-      throw new Error(title + ' (' + sources[kind].file.name + ') · ' + error.message)
+      const detail = error.name === 'NotReadableError' || error.name === 'NotFoundError'
+        ? 'Select the file again or export a new copy.'
+        : error.message
+      throw new Error(title + ' (' + file.name + ') · ' + detail)
     }
   })))
   const { reference, ...coordinates } = spec

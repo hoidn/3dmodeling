@@ -2,10 +2,11 @@ import {
   ACESFilmicToneMapping, Color, PCFShadowMap, PerspectiveCamera, Scene, Vector2, WebGLRenderer,
 } from 'three'
 import { fixtures } from '../src/fixture.js'
+import { capsule, routes } from '../src/paths.js'
 import { glasshouse } from './conservatory.js'
 import { showEvidence, showPilotEvidence } from './evidence.js'
-import { checkWalls, exampleWalls, pilotSelection } from './pilot.js'
-import { dispose, drawPlan, loadPilotStructure, loadStructure } from './structure.js'
+import { checkWalls, exampleWalls, pilotSelection, readProbeInputs } from './pilot.js'
+import { dispose, drawPlan, loadPilotStructure, loadStructure, pilotPlan } from './structure.js'
 
 const $ = (id) => document.getElementById(id)
 const { cases, assets } = JSON.parse($('doorway-data').textContent)
@@ -27,6 +28,16 @@ const camera = new PerspectiveCamera(79, 1, .025, 38)
 const pilotEvidence = $('pilot-evidence')
 const pilotOverall = $('pilot-overall')
 const repairPilot = $('repair-pilot')
+const resetPilot = $('reset-pilot')
+const pilotFields = [
+  ['doorCenter', $('door-x')], ['wallProbeX', $('wall-x')], ['wallZ', $('wall-z')],
+  ['wallThickness', $('wall-thickness')],
+]
+const pilotFiles = [
+  ['environment', $('visible-wall'), $('visible-source')],
+  ['collision', $('collision-wall'), $('collision-source')],
+]
+const measuredPlanLabel = plan.getAttribute('aria-label')
 let renderer
 let garden
 let structure
@@ -40,6 +51,8 @@ let phase = 'loading'
 let graphicsError
 let walkthroughSettings
 let example
+let sources
+let previewRoutes
 let checked
 let pilotStructure
 
@@ -79,6 +92,10 @@ function render() {
     const { capsule, exports } = walkthroughSettings ? checked.report : selected.report
     drawPlan(plan, activeStructure, layout(selected), exports.collision.routes, route,
       camera.position.toArray(), 2 * capsule.radiusMeters)
+  } else if (previewRoutes) {
+    const active = activePath(previewRoutes)
+    drawPlan(plan, pilotPlan([], [], previewRoutes), undefined, previewRoutes, active, active.start,
+      2 * capsule.radiusMeters)
   }
 }
 
@@ -105,8 +122,12 @@ function describe(collider) {
   return collider.observedPass ? 'The wall is missing.' : 'The wall holds.'
 }
 
+function activePath(paths) {
+  return paths.find((path) => path.probe === probe.value && path.direction === direction.value)
+}
+
 function selectedPath(report, kind) {
-  return report.exports[kind].routes.find((path) => path.probe === probe.value && path.direction === direction.value)
+  return activePath(report.exports[kind].routes)
 }
 
 function showPilotSelection() {
@@ -230,7 +251,7 @@ async function select({ autoplay = false } = {}) {
 }
 
 function selectPilotPath({ autoplay = false } = {}) {
-  if (!checked) return
+  if (!checked) return render()
   stop()
   route = selectedPath(checked.report, 'collision')
   showPilotSelection()
@@ -246,6 +267,7 @@ function selectPilotPath({ autoplay = false } = {}) {
 function invalidatePilot() {
   const token = beginSelection()
   checked = undefined
+  previewRoutes = undefined
   route = undefined
   if (pilotStructure) dispose(pilotStructure.group)
   pilotStructure = undefined
@@ -253,7 +275,8 @@ function invalidatePilot() {
   pilotEvidence.replaceChildren()
   pilotEvidence.hidden = true
   pilotOverall.textContent = ''
-  $('verdict').textContent = 'Checking paths…'
+  $('pilot-replay').hidden = true
+  setPlanPreview(true)
   for (const id of ['render-result', 'collision-result']) {
     $(id).textContent = '—'
     $(id).classList.remove('failure')
@@ -262,41 +285,121 @@ function invalidatePilot() {
   return token
 }
 
-async function selectPilot(sources, spec, { autoplay = true } = {}) {
-  const previous = checked
+function setPlanPreview(preview) {
+  $('plan-title').textContent = preview ? 'Probe preview' : 'Waist-height slice'
+  $('plan-legend').hidden = preview
+  plan.setAttribute('aria-label', preview ? 'Preview of the specified probe paths' : measuredPlanLabel)
+}
+
+function showPilotSources() {
+  for (const [kind, , description] of pilotFiles) {
+    const source = sources[kind]
+    description.textContent = source.label + ' · ' + source.file.name
+  }
+  $('path-provenance').textContent = sources.collision === example.sources.collision ? ' · Injected fault' : ''
+}
+
+function pilotMessage(text, failure = false) {
+  message.hidden = false
+  message.textContent = text
+  const feedback = $('pilot-feedback')
+  feedback.textContent = text
+  feedback.classList.toggle('failure', failure)
+}
+
+function pilotError(error) {
+  phase = 'error'
+  $('verdict').textContent = 'Check unavailable'
+  pilotMessage(error.message, true)
+}
+
+function previewPilot(spec) {
+  previewRoutes = routes(null, spec)
+  render()
+}
+
+function editPilot() {
+  invalidatePilot()
+  repairPilot.disabled = false
+  phase = 'pending'
+  $('verdict').textContent = 'Ready to check'
+  try {
+    previewPilot(readProbeInputs(pilotFields))
+    pilotMessage('Inputs changed. Select Check paths to update the results.')
+  } catch (error) {
+    pilotError(error)
+  }
+}
+
+async function selectPilot(spec, { autoplay = false } = {}) {
+  const previous = autoplay ? checked : undefined
   const token = invalidatePilot()
   repairPilot.disabled = true
-  message.hidden = false
-  message.textContent = 'Checking both wall exports…'
-  $('pilot-sources').textContent = [sources.environment.label, sources.collision.label].join(' / ')
-  $('path-provenance').textContent = sources.collision === example?.sources.collision ? ' · Injected fault' : ''
+  $('verdict').textContent = 'Checking paths…'
+  pilotMessage('Checking both wall exports…')
+  previewPilot(spec)
   try {
     const result = await checkWalls(sources, spec, previous)
     if (token !== generation) return
     pilotStructure = loadPilotStructure(result.walls, result.report.exports.collision.routes)
     pilotScene.add(pilotStructure.group)
     checked = result
+    previewRoutes = undefined
+    setPlanPreview(false)
     const { report } = result
     pilotOverall.textContent = report.passed ? 'Overall · Pass' : 'Overall · Fail'
     pilotOverall.classList.toggle('failure', !report.passed)
     showPilotEvidence(pilotEvidence, report)
     pilotEvidence.hidden = false
+    const feedback = $('pilot-feedback')
+    feedback.textContent = pilotOverall.textContent
+    feedback.classList.toggle('failure', !report.passed)
+    $('pilot-replay').hidden = false
     selectPilotPath({ autoplay })
   } catch (error) {
     if (token !== generation) return
-    phase = 'error'
-    $('verdict').textContent = 'Check unavailable'
-    message.textContent = error.message
+    pilotError(error)
   } finally {
     if (token === generation) repairPilot.disabled = false
   }
 }
 
+function checkPilot({ repair = false } = {}) {
+  let spec
+  try {
+    spec = readProbeInputs(pilotFields)
+  } catch (error) {
+    invalidatePilot()
+    pilotError(error)
+    return
+  }
+  if (repair) {
+    sources = { ...sources, collision: example.repaired }
+    repairPilot.hidden = true
+    resetPilot.focus()
+    showPilotSources()
+  }
+  selectPilot(spec, { autoplay: repair })
+}
+
+function resetExample() {
+  $('pilot-example').textContent = fixture.selectedOptions[0].textContent + ' example'
+  sources = example.sources
+  repairPilot.hidden = false
+  for (const [name, input] of pilotFields) input.value = example.spec[name]
+  showPilotSources()
+  selectPilot(example.spec, { autoplay: true })
+}
+
 function showPilotMode(active) {
   document.body.dataset.mode = active ? 'pilot' : 'walkthrough'
   for (const id of ['inspect-evidence', 'enter-pilot', 'fixture-choice', 'build-choice', 'evidence']) $(id).hidden = active
-  for (const id of ['leave-pilot', 'pilot-controls', 'pilot-overall']) $(id).hidden = !active
-  $('plan-title').textContent = active ? 'Waist-height slice' : 'Floor plan'
+  for (const id of ['leave-pilot', 'choose-walls', 'pilot-controls', 'pilot-overall']) $(id).hidden = !active
+  if (!active) {
+    $('plan-title').textContent = 'Floor plan'
+    $('plan-legend').hidden = false
+    plan.setAttribute('aria-label', measuredPlanLabel)
+  }
   $('stop-label').textContent = active ? 'Capsule stop' : 'Contact'
   walk.setAttribute('aria-label', active ? 'First-person view of the checked wall exports' :
     'First-person conservatory walkthrough')
@@ -307,11 +410,9 @@ function enterPilot() {
   example = exampleWalls(cases, assets, layout(selected))
   probe.value = 'door'
   overlay.checked = true
-  $('pilot-example').textContent = fixture.selectedOptions[0].textContent + ' example'
-  repairPilot.hidden = false
   showPilotMode(true)
   $('leave-pilot').focus()
-  selectPilot(example.sources, example.spec)
+  resetExample()
 }
 
 function leavePilot() {
@@ -319,6 +420,7 @@ function leavePilot() {
   const settings = walkthroughSettings
   walkthroughSettings = undefined
   example = undefined
+  sources = undefined
   probe.value = settings.probe
   direction.value = settings.direction
   overlay.checked = settings.overlay
@@ -332,8 +434,10 @@ walk.addEventListener('webglcontextlost', (event) => {
   event.preventDefault()
   graphicsError = 'The 3D view lost its graphics context. Reload the page to try again.'
   renderer = undefined
-  message.textContent = graphicsError
-  message.hidden = false
+  if (!walkthroughSettings || checked) {
+    message.textContent = graphicsError
+    message.hidden = false
+  }
 })
 play.addEventListener('click', walkRoute)
 fixture.addEventListener('change', () => select())
@@ -355,12 +459,25 @@ for (const button of buttons) button.addEventListener('click', () => {
 $('inspect-evidence').addEventListener('click', () => { $('evidence').open = true })
 $('enter-pilot').addEventListener('click', enterPilot)
 $('leave-pilot').addEventListener('click', leavePilot)
-repairPilot.addEventListener('click', () => {
+repairPilot.addEventListener('click', () => checkPilot({ repair: true }))
+resetPilot.addEventListener('click', resetExample)
+$('pilot-controls').addEventListener('submit', (event) => {
+  event.preventDefault()
+  checkPilot()
+})
+for (const [, input] of pilotFields) input.addEventListener('input', editPilot)
+for (const [kind, input] of pilotFiles) input.addEventListener('change', () => {
+  const file = input.files[0]
+  if (!file) return
+  input.value = ''
+  $('pilot-example').textContent = 'Check wall exports'
+  sources = { ...sources, [kind]: { file, kind: 'local', label: 'Local file' } }
   repairPilot.hidden = true
-  selectPilot({ ...example.sources, collision: example.repaired }, example.spec)
+  showPilotSources()
+  editPilot()
 })
 const resize = new ResizeObserver(() => {
-  if (phase !== 'loading') render()
+  if (phase !== 'loading' || previewRoutes) render()
 })
 resize.observe(walk)
 resize.observe(plan)

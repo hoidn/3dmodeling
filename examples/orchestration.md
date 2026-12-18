@@ -20,6 +20,25 @@ For each clean fixture, simplification reduced stored render triangles from 48,3
 
 From the repository root with Node 20.19.4, run `npm ci` and `npm run build`. Open `runs/doorway/index.html`, turn on **Show collision** and play the **Sealed door** route. Choose **Repaired** to see the same route reach the other side. Replay the wall route in **Repaired** and **Missing wall** to see the effect of removing the wall.
 
+Choose **Check your own doorway** to reproduce the failure with fresh measurements. The example reopens the visible wall and the sealed collider, shows the capsule stop in the waist-height slice, and plays the blocked walk. **Use repaired collider** rechecks the pair and replays the route with only the collider replaced.
+
+### Check local wall exports
+
+1. Isolate one straight wall with its opening and solid sections on either side. Export a visible wall and a collider from the same origin and scale. Use metres, Y up, floor at Y = 0 and the wall parallel to X. In Blender, work at metre scale with a Z-up scene and enable **+Y Up** in the GLB exporter. Export the selected structural meshes as glTF Binary (\`.glb\`). Use static triangulated meshes without floors, decoration, textures, animation or compression.
+2. Use **Choose wall files** to load either or both exports and enter the four measured coordinates. Put **Door X** at the opening centre and **Solid wall X** within an adjacent solid section. Enter the midpoint between the wall faces for **Wall centre Z** and their distance for **Wall thickness**.
+3. Select **Check paths**. Compare the selected path to the overall result and inspect all eight rows. For a wrong-depth stop, compare expected and measured Z. Use the plan and the striped collider overlay to locate a barrier. Select just the changed GLB to verify a repair. **Download check results (JSON)** saves the measurements and hashes so you can associate them with the exact exports.
+
+| Example | Door X | Solid wall X | Wall centre Z | Wall thickness |
+| --- | ---: | ---: | ---: | ---: |
+| Centered opening | 3.00 m | 4.00 m | 3.00 m | 0.24 m |
+| Offset opening | 2.45 m | 1.05 m | 3.65 m | 0.30 m |
+
+Checks sweep a 0.60 m wide, 1.80 m tall capsule from ±2.60 m around the specified wall centre. Wall stops must be within 20 mm of the expected contact depth. The visible waist-height slice at Y = 0.97 m must have wall support on both sides of the opening. A pass applies to these specific routes and exports. The walkthrough's dimensional and reduction evidence stays with the public builds.
+
+Each file must be a self-contained GLB 2 with one static scene and embedded triangle data, at most 4 MiB, 60,000 position vertices and 20,000 triangles after expanding mesh instances. World vertices must be finite and within ±1,000 m. The importer also caps the node count at 1,024, nesting at 64 levels, total declared buffer views at 8 MiB and total declared accessor elements at 500,000. Export without external or data URIs, images, textures, extensions, sparse data, skins or morph targets. A WebGL-independent plan, path table and JSON download are available in a current browser.
+
+## Run the orchestration checks
+
 The optional CLI test uses Workflow Lisp target 2.40. It was verified with agent-orchestration revision `a38862e57189b3391542295fe25f39e7703dab4e`. Use `npm run test:orc` with `orchestrator` on `PATH`, or point the test at an installed CLI or Python environment. [Verified CLI revision](https://github.com/hoidn/agent-orchestration/tree/a38862e57189b3391542295fe25f39e7703dab4e)
 
 ```sh

@@ -20,6 +20,7 @@
         <a class="mast-link" id="inspect-evidence" href="#evidence">Inspect evidence <span aria-hidden="true">↓</span></a>
         <button type="button" id="enter-pilot">Check your own doorway</button>
         <button type="button" id="leave-pilot" hidden>Back to walkthrough</button>
+        <a class="mast-link" id="choose-walls" href="#visible-wall" hidden>Choose wall files <span aria-hidden="true">↓</span></a>
       </nav>
     </header>
     <main>
@@ -52,7 +53,7 @@
           <div class="plan">
             <div class="plan-title"><h3 id="plan-title">Floor plan</h3><span>0.60 m visitor</span></div>
             <canvas id="plan" aria-label="Floor plan of the loaded structural meshes with the selected route, visitor position and stop">The evidence section lists the measured routes.</canvas>
-            <div class="legend"><span><i class="key-visible"></i>Visible</span><span><i class="key-collider"></i>Collider</span><span><i class="key-stop"></i><span id="stop-label">Contact</span></span></div>
+            <div id="plan-legend" class="legend"><span><i class="key-visible"></i>Visible</span><span><i class="key-collider"></i>Collider</span><span><i class="key-stop"></i><span id="stop-label">Contact</span></span></div>
           </div>
         </aside>
         <section class="controls" aria-label="Wall and route controls">
@@ -65,13 +66,38 @@
             </div>
             <p id="build-status" class="build-status">Injected fault · Build failed</p>
           </fieldset>
-          <div id="pilot-controls" class="pilot-controls" hidden>
-            <div>
-              <h2 id="pilot-example" class="pilot-example"></h2>
-              <p id="pilot-sources" class="pilot-sources"></p>
+          <form id="pilot-controls" class="pilot-controls" novalidate hidden>
+            <h2 id="pilot-example" class="pilot-example"></h2>
+            <p id="pilot-instructions">Export the visible wall and collider as separate, aligned triangle meshes in metres. Use Y up, floor at zero and wall along X. Exclude the floor, decoration, textures and animation.</p>
+            <p>Use self-contained GLB files up to 4 MiB and 20,000 triangles per export. Checks run locally in this tab.</p>
+            <div class="pilot-files">
+              <div>
+                <label for="visible-wall">Visible wall GLB</label>
+                <input type="file" id="visible-wall" accept=".glb" aria-describedby="visible-source pilot-instructions">
+                <p id="visible-source" class="pilot-source"></p>
+              </div>
+              <div>
+                <label for="collision-wall">Collision GLB</label>
+                <input type="file" id="collision-wall" accept=".glb" aria-describedby="collision-source pilot-instructions">
+                <p id="collision-source" class="pilot-source"></p>
+              </div>
             </div>
-            <button type="button" id="repair-pilot">Use repaired collider</button>
-          </div>
+            <fieldset class="pilot-fields">
+              <legend>Probe coordinates in metres</legend>
+              <div>
+                <label>Door X <input id="door-x" type="number" step="any"></label>
+                <label>Solid wall X <input id="wall-x" type="number" step="any"></label>
+                <label>Wall centre Z <input id="wall-z" type="number" step="any"></label>
+                <label>Wall thickness <input id="wall-thickness" type="number" step="any"></label>
+              </div>
+            </fieldset>
+            <div class="pilot-buttons">
+              <button type="button" id="repair-pilot">Use repaired collider</button>
+              <button type="submit" id="check-pilot" class="action-primary" aria-describedby="pilot-feedback">Check paths</button>
+              <button type="button" id="reset-pilot">Reset to example</button>
+            </div>
+            <p class="pilot-feedback"><span id="pilot-feedback"></span> <a href="#play" id="pilot-replay" hidden>Go to walk controls</a></p>
+          </form>
           <div class="route-choices">
             <label id="fixture-choice">Scene
               <select id="fixture">
