@@ -5,3 +5,7 @@
 .env
 .env.*
 !.env.example
+
+# Local dependencies and orchestration state
+/node_modules/
+/.orchestrate/
