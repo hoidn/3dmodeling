@@ -17,6 +17,7 @@ const entry = [source, '--entry-workflow', 'shared::commission', '--source-root'
 const flags = (cap) => ['--no-chat', '--max-retries', '0', '--max-cost-usd', cap]
 const digest = (bytes) => 'sha256:' + sha256(bytes)
 const save = (file, value) => writeFile(file, JSON.stringify(value) + '\n', { flag: 'wx', mode: 0o600 })
+const pythonIsolation = '-I'
 const validDigest = /^sha256:[a-f0-9]{64}$/
 const sameAttempt = (a, b) => a.identity === b.identity && a.attempt === b.attempt
 const one = (items, label) => {
@@ -51,7 +52,7 @@ export async function readRecording(root, path) {
 const json = async (root, path) => JSON.parse(await readRecording(root, path))
 
 async function executable(name, path) {
-  const candidates = isAbsolute(name) ? [name] : path.split(delimiter).map((dir) => join(dir, name))
+  const candidates = name.includes('/') ? [resolve(name)] : path.split(delimiter).map((dir) => resolve(dir, name))
   for (const file of candidates) {
     try {
       await access(file, constants.X_OK)
@@ -130,9 +131,8 @@ async function pythonFor(command, prefix, path) {
   return executable((direct ?? viaEnv)[1], path)
 }
 
-async function readInstallation(command, prefix, root, env) {
-  const interpreter = await pythonFor(command, prefix, env.PATH)
-  const raw = await invoke(interpreter.file, ['-I', '-c', installationProbe], root, env)
+async function readInstallation(interpreter, root, env) {
+  const raw = await invoke(interpreter.file, [pythonIsolation, '-c', installationProbe], root, env)
   const installed = JSON.parse(success(raw, 'Read ORC installation'))
   assert.equal(installed.version, version, 'Unexpected ORC distribution')
   assert.equal(await realpath(installed.python), interpreter.real)
@@ -148,25 +148,32 @@ async function readInstallation(command, prefix, root, env) {
     price: { path: installed.price, source: vendors, date, revision: identity, sha } }
 }
 
-function selectOrc(settings, live) {
-  const { ORCHESTRATOR_CLI: cli, ORCHESTRATOR_PYTHON: python } = settings
-  assert.ok(live || isAbsolute(cli ?? python ?? ''), 'Fixture must select ORC by absolute path')
-  const file = cli || python || 'orchestrator'
-  assert.ok(!file.includes('/') || isAbsolute(file), 'Select the ORC executable by absolute path')
-  return { file, prefix: !cli && python ? ['-m', 'orchestrator'] : [] }
+export async function selectOrc(settings) {
+  const { ORCHESTRATOR_CLI: cli, ORCHESTRATOR_PYTHON: python, PATH: path } = settings
+  const command = await executable(cli || python || 'orchestrator', path)
+  const prefix = !cli && python ? ['-m', 'orchestrator'] : []
+  const interpreter = await pythonFor(command, prefix, path)
+  return { file: command.file, prefix, pythonFile: interpreter.file }
+}
+
+export function orcInvocation({ file, prefix, pythonFile }) {
+  assert.ok(isAbsolute(file) && isAbsolute(pythonFile), 'Resolve ORC and Python before closing PATH')
+  assert.deepEqual(prefix, prefix.length ? ['-m', 'orchestrator'] : [])
+  return [pythonFile, pythonIsolation, ...(prefix.length ? prefix : [file])]
 }
 
 async function toolsFor(root, env, selection) {
-  const { file, prefix } = selection
-  const command = await executable(file, env.PATH)
-  const installation = await readInstallation(command, prefix, root, env)
+  const invocation = orcInvocation(selection)
+  const command = await executable(selection.file, env.PATH)
+  const interpreter = await executable(selection.pythonFile, env.PATH)
+  const installation = await readInstallation(interpreter, root, env)
   const codex = await executable('codex', env.PATH)
-  return { orc: { command, prefix, ...installation }, codex }
+  return { orc: { command, prefix: selection.prefix, invocation, ...installation }, codex }
 }
 
 function orc(root, env, tools, args, timeout) {
-  const { command, prefix } = tools.orc
-  return invoke(command.file, [...prefix, ...args], root, env, timeout)
+  const [file, ...prefix] = tools.orc.invocation
+  return invoke(file, [...prefix, ...args], root, env, timeout)
 }
 
 async function staged(root) {
@@ -242,7 +249,7 @@ async function launchContext(root) {
   assert.ok(['stand-in', 'live'].includes(launch.mode))
   const live = launch.mode === 'live'
   const env = live ? liveEnv() : await standInEnv(launch.standInHome)
-  const selection = live ? selectOrc(process.env, true) : launch.selection
+  const selection = live ? await selectOrc({ ...process.env, PATH: env.PATH }) : launch.selection
   const tools = await toolsFor(root, env, selection)
   assert.deepEqual(tools, launch.tools, 'Changed ORC, provider executable or price table')
   assert.deepEqual(await staged(root), launch.pins, 'Changed staged source, manifests, closure or Node')
@@ -510,7 +517,7 @@ async function launchOptions(workspace) {
   const { root } = workspace
   assert.ok(live === !workspace.env, 'Choose a trusted live launch or a closed fixture')
   const env = live ? liveEnv() : await standInEnv(workspace.env.HOME)
-  const selection = selectOrc(live ? process.env : workspace.env, live)
+  const selection = live ? await selectOrc({ ...process.env, PATH: env.PATH }) : workspace.selection
   const tools = await toolsFor(root, env, selection)
   if (!live) assert.equal(tools.codex.sha, workspace.stubDigest, 'Changed fixture provider before launch')
   if (live) {
@@ -606,6 +613,23 @@ export async function resume(root) {
   return after
 }
 
+export async function checkedInterrupted(root, trace, request) {
+  assert.equal(trace.run.status, 'completed')
+  const reply = await checkSettlement(root, trace, request)
+  if (reply.host_reply.origin === 'runtime') return
+  const observed = await json(root, 'interrupted.json').catch((error) => {
+    if (error.code === 'ENOENT') throw new Error('Missing interrupted settlement snapshot', { cause: error })
+    throw error
+  })
+  assert.equal(observed.report.run.status, 'interrupted')
+  assert.ok(observed.report.run.memo_offset < trace.run.memo_offset, 'Interrupted snapshot must precede completion')
+  assert.deepEqual(await snapshot(root, observed.report), observed, 'Changed interrupted settlement snapshot')
+  const prefix = await readMemo(root, observed.report)
+  assert.deepEqual(prefix.at(-1), reply, 'Interrupted prefix must end with the same host settlement')
+  await checkRetained(root, observed, trace)
+  return observed
+}
+
 async function observeSettlement(root, before, request, context) {
   if (before.run.status === 'interrupted') {
     await checkSettlement(root, before, request)
@@ -618,6 +642,7 @@ async function observeSettlement(root, before, request, context) {
     assert.ok(pending.deadline_elapsed, 'Settle the release request before resuming')
   } else {
     assert.equal(before.run.status, 'completed', 'Shared run cannot be resumed')
+    return checkedInterrupted(root, before, request)
   }
 }
 
@@ -643,9 +668,9 @@ async function printOperatorCommands(root, trace) {
   console.log(request.question)
   console.log('Deadline', new Date(request.deadline * 1000).toISOString())
   console.log('Set OPERATOR to your attribution before settling this request.')
-  const { orc: { command, prefix } } = (await json(root, 'launch.json')).tools
+  const { orc: { command, prefix, invocation } } = (await json(root, 'launch.json')).tools
   const env = Object.entries(liveEnv()).map(([key, value]) => key + '=' + value)
-  const cli = ['/usr/bin/env', '-i', ...env, command.file, ...prefix].map(shellQuote).join(' ')
+  const cli = ['/usr/bin/env', '-i', ...env, ...invocation].map(shellQuote).join(' ')
   const state = shellQuote(join(root, 'state'))
   const run = shellQuote(trace.run.run_id)
   const id = shellQuote(request.request_id)

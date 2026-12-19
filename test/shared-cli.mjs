@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { access, constants, mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { delimiter, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { orcInvocation, selectOrc } from '../src/shared/record.js'
 import { prepare } from '../src/shared/workspace.js'
 import { sha256 } from '../src/vent/artifacts.js'
 
@@ -34,25 +35,10 @@ console.log(JSON.stringify({type: 'item.completed', item: {id: 'item_0', type: '
 console.log(JSON.stringify({type: 'turn.completed', usage}))
 `
 
-async function executable(name, path) {
-  for (const dir of name.includes('/') ? ['.'] : path.split(delimiter)) {
-    const file = resolve(dir, name)
-    try {
-      await access(file, constants.X_OK)
-      return file // Preserve a Python virtual environment's interpreter symlink.
-    } catch (error) {
-      if (!['ENOENT', 'EACCES'].includes(error.code)) throw error
-    }
-  }
-  throw new Error('Executable unavailable on PATH — ' + name)
-}
-
-export async function fixture(sequence) {
+export async function fixture(sequence, settings = process.env) {
   assert.equal(process.version, 'v20.19.4')
-  const { ORCHESTRATOR_CLI, ORCHESTRATOR_PYTHON, PATH } = process.env
-  const python = !ORCHESTRATOR_CLI && ORCHESTRATOR_PYTHON
-  assert.ok((ORCHESTRATOR_CLI || python || '').startsWith('/'), 'Select ORC by absolute path')
-  const program = await executable(ORCHESTRATOR_CLI || python, PATH)
+  const selection = await selectOrc(settings)
+  const [program, ...prefix] = orcInvocation(selection)
   const home = await mkdtemp(join(await realpath(tmpdir()), 'shared-stub-'))
   const bin = join(home, 'bin')
   const codex = join(bin, 'codex')
@@ -62,14 +48,17 @@ export async function fixture(sequence) {
   await writeFile(join(home, 'sequence.json'), JSON.stringify(sequence), { mode: 0o600 })
   await writeFile(join(home, 'starts.jsonl'), '', { mode: 0o600 })
   const env = { HOME: home, PATH: bin, LANG: 'C.UTF-8',
-    [python ? 'ORCHESTRATOR_PYTHON' : 'ORCHESTRATOR_CLI']: program }
+    [selection.prefix.length ? 'ORCHESTRATOR_PYTHON' : 'ORCHESTRATOR_CLI']: selection.file }
   const { root, job, state } = await prepare()
   async function cli(args) {
     assert.equal(env.PATH, bin)
-    assert.equal(await realpath(await executable('codex', bin)), codex)
+    await access(codex, constants.X_OK).catch(() => {
+      throw new Error('Executable unavailable on PATH — codex')
+    })
+    assert.equal(await realpath(codex), codex)
     assert.equal(await readFile(codex, 'utf8'), stub, 'Unexpected provider executable')
     try {
-      const { stdout, stderr } = await exec(program, python ? ['-m', 'orchestrator', ...args] : args,
+      const { stdout, stderr } = await exec(program, [...prefix, ...args],
         { cwd: root, env, timeout: 120000, maxBuffer: 8 * 1024 * 1024 })
       return { code: 0, stdout, stderr }
     } catch (error) {
@@ -78,5 +67,5 @@ export async function fixture(sequence) {
     }
   }
   const starts = async () => (await readFile(join(home, 'starts.jsonl'), 'utf8')).split('\n').filter(Boolean).map(JSON.parse)
-  return { root, job, state, env, cli, starts, stubDigest: sha256(stub) }
+  return { root, job, state, env, cli, starts, selection, stubDigest: sha256(stub) }
 }
