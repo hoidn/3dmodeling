@@ -51,10 +51,13 @@ function hasLegLifts(poses) {
     matches[index].angle === angle && finite(matches[index].lift))
 }
 
-function validMotion(metrics) {
+function validCentreline(metrics) {
   return Array.isArray(metrics?.tube?.centreline) && metrics.tube.centreline.length > 0 &&
-    metrics.tube.centreline.every((station) => Array.isArray(station) && station.length === 3 && station.every(finite)) &&
-    Array.isArray(metrics.poses) && hasLegLifts(metrics.poses)
+    metrics.tube.centreline.every((station) => Array.isArray(station) && station.length === 3 && station.every(finite))
+}
+
+function validPoseLifts(metrics) {
+  return Array.isArray(metrics?.poses) && hasLegLifts(metrics.poses)
 }
 
 function storedTriangles(metrics, required) {
@@ -67,7 +70,10 @@ function storedTriangles(metrics, required) {
 
 function fitSummary(role, measurement) {
   const { metrics } = measurement
-  const required = measurement.reason === 'clear' || measurement.reason === 'violation'
+  if (measurement.passed !== (measurement.reason === 'clear')) {
+    throw new TypeError('inconsistent fit outcome')
+  }
+  const required = measurement.passed || measurement.reason === 'violation'
   if (!validFit(metrics)) {
     if (required) throw new TypeError('missing fit measures')
     return { role, reason: measurement.reason, passed: measurement.passed, mounts: [], minimum_lower_mm: [],
@@ -93,17 +99,15 @@ function targetLifts(poses) {
 function motionSummary(role, measurement) {
   const { metrics } = measurement
   const required = measurement.passed
-  if (!validMotion(metrics)) {
-    if (required) throw new TypeError('missing motion measures')
-    return { role, reason: measurement.reason, passed: measurement.passed, mounts: [], minimum_lower_mm: [],
-      lifts_mm: [], min_h_mm: [], max_h_mm: [], blank_mm: [blank],
-      stored_triangles: storedTriangles(metrics, false) }
-  }
-  const heights = metrics.tube.centreline.map(([, h]) => h)
-  const lifts = targetLifts(metrics.poses)
+  const centrelineAvailable = validCentreline(metrics)
+  const posesAvailable = validPoseLifts(metrics)
+  if (required && (!centrelineAvailable || !posesAvailable)) throw new TypeError('missing motion measures')
+  const heights = centrelineAvailable ? metrics.tube.centreline.map(([, h]) => h) : []
+  const lifts = posesAvailable ? targetLifts(metrics.poses) : []
   if (lifts.some((lift) => !finite(lift))) throw new TypeError('missing motion lift measure')
   return { role, reason: measurement.reason, passed: measurement.passed, mounts: [], minimum_lower_mm: [],
-    lifts_mm: lifts, min_h_mm: [Math.min(...heights)], max_h_mm: [Math.max(...heights)], blank_mm: [blank],
+    lifts_mm: lifts, min_h_mm: heights.length ? [Math.min(...heights)] : [],
+    max_h_mm: heights.length ? [Math.max(...heights)] : [], blank_mm: [blank],
     stored_triangles: storedTriangles(metrics, required) }
 }
 

@@ -82,6 +82,7 @@ test('form rejects malformed points and rounded paths outside the workshop limit
 
 test('summarize preserves failed premises and rejects missing repairable measures', () => {
   assert.equal(summarize('east', { passed: false, reason: 'failed-premise', metrics: {} }).reason, 'failed-premise')
+  assert.throws(() => summarize('east', { passed: true, reason: 'failed-premise', metrics: {} }), /inconsistent fit outcome/)
   assert.throws(() => summarize('east', { passed: true, reason: 'clear', metrics: {} }), /missing fit measures/)
   assert.throws(() => summarize('west', { passed: false, reason: 'violation', metrics: {} }), /missing fit measures/)
   assert.throws(() => summarize('motion', { passed: true, reason: 'pass', metrics: {} }), /missing motion measures/)
@@ -97,5 +98,25 @@ test('summarize preserves failed premises and rejects missing repairable measure
   assert.equal(failedMotion.reason, 'motion-quality')
   assert.equal(failedMotion.passed, false)
   assert.deepEqual(failedMotion.lifts_mm, [])
+  const poses = [
+    { angle: 0, lift: 0 }, { angle: 15, lift: 207 }, { angle: 30, lift: 400 },
+    { angle: 15, lift: 207 }, { angle: 0, lift: 0 },
+  ]
+  assert.throws(() => summarize('motion', {
+    passed: true, reason: 'pass', metrics: { poses, storedTriangles: 10 },
+  }), /missing motion measures/)
+  const tubeOnly = summarize('motion', {
+    passed: false, reason: 'motion-quality', metrics: {
+      tube: { centreline: [[0, 10, 0], [320, -5, 0]] }, storedTriangles: 10,
+    },
+  })
+  assert.deepEqual(tubeOnly.min_h_mm, [-5])
+  assert.deepEqual(tubeOnly.max_h_mm, [10])
+  assert.deepEqual(tubeOnly.lifts_mm, [])
+  const posesOnly = summarize('motion', {
+    passed: false, reason: 'motion-quality', metrics: { poses, storedTriangles: 10 },
+  })
+  assert.deepEqual(posesOnly.lifts_mm, [0, 207, 400, 400, 207, 0])
+  assert.deepEqual(posesOnly.min_h_mm, [])
   assert.throws(() => summarize('north', { passed: true, reason: 'clear', metrics: {} }), /unknown role/)
 })
