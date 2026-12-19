@@ -99,8 +99,18 @@ test('stock, first and revision measure the same part within each round', async 
   const stations = JSON.parse(await readFile(join(root, revision.stations.path)))
   assert.deepEqual(stations.points, both.points)
   assert.deepEqual(stations.check_shas, firstChecks.map(({ measurement }) => measurement.sha))
-  assert.equal(stations.previous_glb_sha, first.asset.glb.sha)
+  assert.deepEqual(stations.previous_glb, first.asset.glb)
   assert.equal(revision.asset.proposal_sha, sha256(JSON.stringify(both.points)))
+
+  const repeated = await command('form', { ...input, proposal: east })
+  assert.equal(repeated.asset.glb.sha, first.asset.glb.sha)
+  assert.notEqual(repeated.asset.glb.path, first.asset.glb.path)
+  await assert.rejects(command('inspect', {
+    role: 'motion', asset: revision.asset, stock, forms: [repeated, revision], proposals: [east, both],
+  }), /Bound stations mismatch/)
+  await assert.rejects(command('inspect', {
+    role: 'motion', asset: first.asset, stock: again, forms: [first], proposals: [east],
+  }), /Bound stations mismatch/)
 })
 
 test('broken role, round, proposal, export and station evidence fail before publication', async (t) => {

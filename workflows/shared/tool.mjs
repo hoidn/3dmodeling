@@ -102,7 +102,7 @@ function formedProposal(proposal) {
 
 function shapeRecord(asset, previous, check_shas, { points, stations }) {
   return { ...assetLineage(asset), glb_sha: asset.glb.sha,
-    previous_glb_sha: previous.glb.sha, check_shas, points, stations }
+    previous_glb: previous.glb, check_shas, points, stations }
 }
 
 async function checkedForm(asset, previous, submission) {
