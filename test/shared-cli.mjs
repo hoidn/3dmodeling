@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { prepare } from '../src/shared/workspace.js'
+import { sha256 } from '../src/vent/artifacts.js'
 
 const exec = promisify(execFile)
 const stub = `#!${process.execPath}
@@ -21,7 +22,10 @@ assert.deepEqual(argv, [__filename, 'exec', '--json', '--model', 'gpt-6-luna',
   '--config', 'model_reasoning_effort=high', '--dangerously-bypass-approvals-and-sandbox'])
 const reply = JSON.parse(fs.readFileSync(home + '/sequence.json'))[index]
 assert.notEqual(reply, undefined, 'unexpected designer call')
-fs.writeFileSync(path, JSON.stringify(reply), {flag: 'wx', mode: 0o600})
+if (reply.__fault === 'transport') process.exit(42)
+if (reply.__fault === 'closure') fs.appendFileSync('workflows/shared/tool.mjs', '\\n// changed after provider start\\n')
+const result = reply.__fault === 'closure' ? reply.proposal : reply
+fs.writeFileSync(path, JSON.stringify(result), {flag: 'wx', mode: 0o600})
 const usage = {input_tokens: 100, cached_input_tokens: 20, cache_write_input_tokens: 0,
   output_tokens: 50, reasoning_output_tokens: 10}
 console.log(JSON.stringify({type: 'thread.started', thread_id: require('node:crypto').randomUUID()}))
@@ -47,7 +51,8 @@ export async function fixture(sequence) {
   assert.equal(process.version, 'v20.19.4')
   const { ORCHESTRATOR_CLI, ORCHESTRATOR_PYTHON, PATH } = process.env
   const python = !ORCHESTRATOR_CLI && ORCHESTRATOR_PYTHON
-  const program = await executable(ORCHESTRATOR_CLI || python || 'orchestrator', PATH)
+  assert.ok((ORCHESTRATOR_CLI || python || '').startsWith('/'), 'Select ORC by absolute path')
+  const program = await executable(ORCHESTRATOR_CLI || python, PATH)
   const home = await mkdtemp(join(await realpath(tmpdir()), 'shared-stub-'))
   const bin = join(home, 'bin')
   const codex = join(bin, 'codex')
@@ -72,5 +77,6 @@ export async function fixture(sequence) {
       return { code: error.code, stdout: error.stdout, stderr: error.stderr }
     }
   }
-  return { root, job, state, env, cli }
+  const starts = async () => (await readFile(join(home, 'starts.jsonl'), 'utf8')).split('\n').filter(Boolean).map(JSON.parse)
+  return { root, job, state, env, cli, starts, stubDigest: sha256(stub) }
 }
