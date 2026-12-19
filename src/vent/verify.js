@@ -40,7 +40,7 @@ function location(locator, text, boundary) {
   return { line, column }
 }
 
-function timing(row, first) {
+export function timing(row, first) {
   const startMs = Date.parse(row.started_at) - first
   const endMs = Date.parse(row.completed_at) - first
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return { startMs: null, endMs: null }

@@ -294,8 +294,13 @@ async function readReport(root, context) {
   return trace
 }
 
+export async function checkedReport(root) {
+  const context = await launchContext(root)
+  return { trace: await readReport(root, context), launch: context.launch }
+}
+
 export async function report(root) {
-  return readReport(root, await launchContext(root))
+  return (await checkedReport(root)).trace
 }
 
 async function memoBytes(root, trace) {

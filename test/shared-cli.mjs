@@ -25,14 +25,14 @@ const reply = JSON.parse(fs.readFileSync(home + '/sequence.json'))[index]
 assert.notEqual(reply, undefined, 'unexpected designer call')
 if (reply.__fault === 'transport') process.exit(42)
 if (reply.__fault === 'closure') fs.appendFileSync('workflows/shared/tool.mjs', '\\n// changed after provider start\\n')
-const result = reply.__fault === 'closure' ? reply.proposal : reply
+const result = ['closure', 'unknown-usage'].includes(reply.__fault) ? reply.proposal : reply
 fs.writeFileSync(path, JSON.stringify(result), {flag: 'wx', mode: 0o600})
 const usage = {input_tokens: 100, cached_input_tokens: 20, cache_write_input_tokens: 0,
   output_tokens: 50, reasoning_output_tokens: 10}
 console.log(JSON.stringify({type: 'thread.started', thread_id: require('node:crypto').randomUUID()}))
 console.log(JSON.stringify({type: 'turn.started'}))
 console.log(JSON.stringify({type: 'item.completed', item: {id: 'item_0', type: 'agent_message', text: 'stand-in'}}))
-console.log(JSON.stringify({type: 'turn.completed', usage}))
+console.log(JSON.stringify({type: 'turn.completed', usage: reply.__fault === 'unknown-usage' ? undefined : usage}))
 `
 
 export async function fixture(sequence, settings = process.env) {
