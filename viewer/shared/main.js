@@ -20,6 +20,7 @@ const reasons = {
   expired: 'The release request expired without an answer.',
 }
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+const players = new Map()
 const canvases = ['elevation', ...roofs.flatMap((roof) => [roof + '-end', roof + '-plot'])]
 const contexts = Object.fromEntries(canvases.map((id) => [id, $(id).getContext('2d')]))
 const range = rounds.flatMap((round) => roofs.flatMap((roof) =>
@@ -233,6 +234,16 @@ async function offerGlb(token) {
   }
 }
 
+function load(digest) {
+  if (!players.has(digest)) {
+    players.set(digest, loadPlayer(bytesFor(digest)).catch((error) => {
+      players.delete(digest)
+      throw error
+    }))
+  }
+  return players.get(digest)
+}
+
 async function select(round, site = roof, jump = false) {
   const token = ++generation
   clearGlb()
@@ -244,10 +255,10 @@ async function select(round, site = roof, jump = false) {
   }
   pause()
   stage()
-  const load = modelSha !== round.sha
-  if (load) clearPose()
+  const changingAsset = modelSha !== round.sha
+  if (changingAsset) clearPose()
   try {
-    const next = load ? await loadPlayer(bytesFor(round.sha)) : model
+    const next = changingAsset ? await load(round.sha) : model
     if (token !== generation) return
     model = next
     modelSha = round.sha
@@ -399,10 +410,13 @@ function inspectRow(step, check, timed, begin, end) {
 
 function appendHost(node, step) {
   node.append(event('Run suspended', 'Approval requested'))
-  const actor = request.role ? 'Recording operator' : 'Runtime'
+  const resumed = event('Same run resumed', 'Zero provider cap')
+  if (request.variant === 'EXPIRED') {
+    node.append(resumed, stepButton(step, 'Approval request expired', 'Runtime'))
+    return
+  }
   const reply = request.value ?? request.variant
-  node.append(stepButton(step, actor + ' · ' + reply, 'Host reply'))
-  node.append(event('Same run resumed', 'Zero provider cap'))
+  node.append(stepButton(step, 'Recording operator · ' + reply, 'Host reply'), resumed)
 }
 
 function appendEffect(node, step) {

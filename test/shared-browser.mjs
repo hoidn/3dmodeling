@@ -4,9 +4,11 @@ import { copyFile, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright-core'
 import { checkRequest, resume, start } from '../src/shared/record.js'
+import { source } from '../src/shared/workspace.js'
 import { packageShared } from '../src/shared/package.js'
 import { sha256 } from '../src/vent/artifacts.js'
 import { fixture } from './shared-cli.mjs'
@@ -28,15 +30,26 @@ const capture = (page, recording, label, fullPage = false) => page.screenshot({ 
 
 async function record(label, sequence, answer) {
   const workspace = await fixture(sequence)
+  if (answer === 'EXPIRED') {
+    const path = join(workspace.root, source)
+    const body = await readFile(path, 'utf8')
+    await writeFile(path, body.replace(':timeout-sec 3600', ':timeout-sec 5'))
+    workspace.expiryFixture = true
+  }
   const before = await start(workspace)
   let trace = before
   let request
   if (answer) {
     assert.equal(before.run.status, 'suspended')
     request = await checkRequest(workspace.root, before)
-    const result = await workspace.cli(['input', 'answer', before.run.run_id, request.request_id,
-      '--value', JSON.stringify(answer), '--by', operator, '--state-dir', workspace.state])
-    assert.equal(result.code, 0, result.stderr)
+    if (answer === 'EXPIRED') {
+      assert.equal(request.timeout_sec, 5)
+      await delay(Math.max(0, request.deadline * 1000 - Date.now() + 100))
+    } else {
+      const result = await workspace.cli(['input', 'answer', before.run.run_id, request.request_id,
+        '--value', JSON.stringify(answer), '--by', operator, '--state-dir', workspace.state])
+      assert.equal(result.code, 0, result.stderr)
+    }
     trace = await resume(workspace.root)
     assert.equal(trace.run.run_id, before.run.run_id)
   }
@@ -59,10 +72,11 @@ async function record(label, sequence, answer) {
   return { label, path, html, workspace, trace, before, request, receipt, assets, publication }
 }
 
-const [release, hold, rejected] = await Promise.all([
+const [release, hold, rejected, expired] = await Promise.all([
   record('release', revision, 'RELEASE'),
   record('hold', [proposal('both')], 'HOLD'),
   record('rejected', [{ points: [{ s: 1, h: 53 }, { s: 2, h: -53 }] }]),
+  record('expired', [proposal('both')], 'EXPIRED'),
 ])
 assert.deepEqual(release.receipt.rounds.map(({ round }) => round), ['stock', 'first', 'revision'])
 assert.ok(release.receipt.rounds[1].east.passed && !release.receipt.rounds[1].west.passed)
@@ -100,6 +114,15 @@ async function open(recording, phone, mode) {
   const page = await context.newPage()
   page.setDefaultTimeout(10000)
   await page.addInitScript((disabled) => {
+    if (!disabled) {
+      const prototype = WebGL2RenderingContext.prototype
+      const create = prototype.createVertexArray
+      window.createdVertexArrays = 0
+      prototype.createVertexArray = function () {
+        window.createdVertexArrays++
+        return create.call(this)
+      }
+    }
     const native = HTMLCanvasElement.prototype.getContext
     HTMLCanvasElement.prototype.getContext = function (type, options) {
       if (type !== 'webgl2') return native.call(this, type, options)
@@ -315,13 +338,58 @@ async function assertRetained(page, recording) {
     }
   }
   if (!recording.request) return
-  const tail = await page.locator('#timeline > .event, #timeline > button[data-step="' + (recording.receipt.steps.length - 1) + '"]')
-    .allTextContents()
-  assert.deepEqual(tail.slice(-4), ['Run suspendedApproval requested',
-    'Recording operator · ' + recording.receipt.request.value + 'Host reply',
-    'Same run resumedZero provider cap', (recording.receipt.decision === 'release' ? 'Release selected' : 'Part withheld') + 'Recorded outcome'])
+  await assertRequestOrder(page, recording)
   await page.locator('#retained').scrollIntoViewIfNeeded()
   await capture(page, recording, 'retained')
+}
+
+async function assertRequestOrder(page, recording) {
+  const tail = await page.locator('#timeline > .event, #timeline > button[data-step="' + (recording.receipt.steps.length - 1) + '"]')
+    .allTextContents()
+  const resumeEvent = 'Same run resumedZero provider cap'
+  const operatorReply = 'Recording operator · ' + recording.receipt.request.value + 'Host reply'
+  const transition = recording.receipt.request.variant === 'EXPIRED'
+    ? [resumeEvent, 'Approval request expiredRuntime'] : [operatorReply, resumeEvent]
+  const outcome = recording.receipt.decision === 'release' ? 'Release selected' : 'Part withheld'
+  assert.deepEqual(tail.slice(-4), ['Run suspendedApproval requested', ...transition, outcome + 'Recorded outcome'])
+}
+
+async function assertExpiry() {
+  const { root } = expired.workspace
+  assert.equal(expired.receipt.reason, 'expired')
+  assert.equal(expired.receipt.request.variant, 'EXPIRED')
+  assert.equal(expired.receipt.request.role, null)
+  assert.equal(expired.trace.steps.find(({ kind }) => kind === 'request_input').host_reply.origin, 'runtime')
+  await assert.rejects(readFile(join(root, 'interrupted.json')), { code: 'ENOENT' })
+  const page = await open(expired, false, 'disabled')
+  try {
+    await assertRetained(page, expired)
+    await assertDownloadLineage(page, expired)
+    console.log('Verified runtime expiry after zero-cap resume')
+  } finally {
+    await page.context().close()
+  }
+}
+
+async function assertCachedBindings() {
+  const page = await open(release, false, 'webgl')
+  try {
+    const rounds = release.receipt.rounds.map(({ round }) => round)
+    const select = async (round) => {
+      await page.locator('[data-round="' + round + '"]').click()
+      await ready(page)
+      assert.equal((await state(page)).round, round)
+    }
+    for (const round of rounds) await select(round)
+    const warm = await page.evaluate(() => window.createdVertexArrays)
+    assert.ok(warm > 0, 'The warmup rendered real WebGL geometry')
+    for (const round of [...rounds, ...rounds]) await select(round)
+    assert.equal(await page.evaluate(() => window.createdVertexArrays), warm,
+      'Revisiting all decoded clips should reuse their WebGL vertex arrays')
+    console.log('Verified repeated swaps reused ' + warm + ' WebGL vertex arrays')
+  } finally {
+    await page.context().close()
+  }
 }
 
 async function assertDownloadLineage(page, recording) {
@@ -384,6 +452,8 @@ async function testPlayer(recording, phone, mode) {
 }
 
 try {
+  await assertExpiry()
+  await assertCachedBindings()
   for (const recording of [release, hold]) {
     for (const phone of [false, true]) {
       for (const mode of ['webgl', 'disabled', 'lost']) await testPlayer(recording, phone, mode)
