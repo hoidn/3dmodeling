@@ -70,8 +70,9 @@ async function passing(workspace, sequence) {
   assert.deepEqual(steps.filter((s) => s.kind === 'request_input').map((s) => s.status), ['suspended'])
   assert.equal(steps.filter((s) => s.call.command === 'stock').length, 1)
   assert.equal(steps.filter((s) => s.call.command === 'form').length, sequence.length)
-  assert.equal(steps.length, 5 + 5 * sequence.length)
+  assert.equal(steps.length, 6 + 6 * sequence.length)
   const rounds = ['stock', 'first', 'revision'].slice(0, sequence.length + 1)
+  assert.deepEqual(steps.filter((s) => s.call.command === 'attest').map((s) => s.value), rounds.map(() => true))
   const summaries = await Promise.all(rounds.map((round) => projections(root, steps, round)))
   for (const [index, { stdin, path }] of calls.entries()) {
     const expected = [job.briefs, summaries[index]]
@@ -117,8 +118,13 @@ async function check(name, sequence, test) {
 async function alterInspector(workspace, change) {
   const { root } = workspace
   const file = join(root, script)
-  await writeFile(file, (await readFile(file, 'utf8')) + '\nif (command === "inspect") {\n' + change +
-    '\nawait writeFile(join(targetDirectory, basename(target)), JSON.stringify(result))\n}\n')
+  const tool = await readFile(file, 'utf8')
+  const edited = change.measurement
+    ? tool.replace('const summary = summarize(role, result)', change.measurement + '\n  $&')
+    : tool + '\nif (command === "inspect") {\n' + change +
+      '\nawait writeFile(join(targetDirectory, basename(target)), JSON.stringify(result))\n}\n'
+  assert.notEqual(edited, tool)
+  await writeFile(file, edited)
   workspace.job = await makeJob(root, (file) => readFile(join(root, file)))
 }
 
@@ -150,12 +156,22 @@ function stopped(reason, effects, change) {
 async function malformed(workspace) {
   const { run, steps } = await launch(workspace, 1, 1)
   assert.equal(run.status, 'failed')
-  assert.equal(steps.length, 5)
+  assert.equal(steps.length, 6)
   assert.equal(steps.at(-1).kind, 'provider')
   assert.equal(steps.at(-1).status, 'failed')
   assert.ok(!run.workflow_outputs)
 }
 
+await Promise.all([
+  check('corrupt digest blocks designer', [], stopped('identity-mismatch', 5,
+    "if (role === 'east') result.measurement.sha = '0'.repeat(64)")),
+  check('substituted reference blocks release', [both], stopped('identity-mismatch', 11, `
+    if (role === 'east' && asset.round === 'first') {
+      const { readdir } = await import('node:fs/promises')
+      const [attempt] = await readdir(join(root, 'artifacts/stock/east'))
+      result.measurement = JSON.parse(await readPrivate(join('artifacts/stock/east', attempt, 'bundle.json'))).measurement
+    }`)),
+])
 await check('closed PATH', [], closedPath)
 await Promise.all([
   check('one spare', [both], passing),
@@ -163,19 +179,20 @@ await Promise.all([
   check('West first, finishing out of order', [west, both], outOfOrder),
 ])
 await Promise.all([
-  check('exhausted', [east, west], stopped('revision-exhausted', 14)),
-  check('unformable', [{ points: [{ s: 1, h: 53 }, { s: 2, h: -53 }] }], stopped('unformable-arm', 6)),
+  check('exhausted', [east, west], stopped('revision-exhausted', 17)),
+  check('unformable', [{ points: [{ s: 1, h: 53 }, { s: 2, h: -53 }] }], stopped('unformable-arm', 7)),
   check('malformed bundle', [{ points: [{ s: 10 }] }], malformed),
 ])
 await Promise.all([
-  check('unresolved', [], stopped('unresolved-clearance', 4,
-    "if (role === 'west') result.summary.reason = 'unresolved'")),
-  check('premise', [], stopped('failed-premise', 4,
-    "if (role === 'east') result.summary.reason = 'failed-premise'")),
-  check('motion', [east], stopped('motion-failed', 9,
-    "if (role === 'motion' && asset.round === 'first') Object.assign(result.summary, { passed: false, reason: 'motion-quality' })")),
-  check('absent certified bound', [both], stopped('identity-mismatch', 9,
+  check('unresolved', [], stopped('unresolved-clearance', 5,
+    { measurement: "if (role === 'west') result.reason = 'unresolved'" })),
+  check('premise', [], stopped('failed-premise', 5,
+    { measurement: "if (role === 'east') result.reason = 'failed-premise'" })),
+  check('motion', [east], stopped('motion-failed', 11, {
+    measurement: "if (role === 'motion' && asset.round === 'first') Object.assign(result, { passed: false, reason: 'motion-quality' })",
+  })),
+  check('absent certified bound', [both], stopped('identity-mismatch', 11,
     "if (role === 'east' && asset.round === 'first') result.summary.minimum_lower_mm = []")),
-  check('changed role', [both], stopped('identity-mismatch', 9,
+  check('changed role', [both], stopped('identity-mismatch', 11,
     "if (role === 'east' && asset.round === 'first') result.role = result.summary.role = 'west'")),
 ])

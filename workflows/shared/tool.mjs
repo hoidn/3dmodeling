@@ -172,7 +172,19 @@ async function inspect() {
   return { directory, result: { ...identity, measurement, summary } }
 }
 
-const commands = { stock: exportStock, form: exportForm, inspect }
+async function attest() {
+  try {
+    assert.ok(rounds.includes(asset.round), 'Unknown evidence round')
+    await readEvidence(asset.round, 'vent.glb', asset.glb)
+    await priorDigests(asset, checks)
+    return { result: true }
+  } catch (error) {
+    if (!(error instanceof assert.AssertionError)) throw error
+    return { result: false }
+  }
+}
+
+const commands = { stock: exportStock, form: exportForm, inspect, attest }
 assert.ok(Object.hasOwn(commands, command), 'Unknown shared command')
 const { directory, result } = await commands[command]()
 const bundle = JSON.stringify(result)

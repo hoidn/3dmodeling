@@ -48,7 +48,7 @@ test('private staging keeps only the command closure and optional workflow sourc
   assert.equal(state, join(root, 'state'))
   assert.equal(job.script, join(root, 'workflows/shared/tool.mjs'))
   const manifest = JSON.parse(await readFile(join(root, 'workflows/shared/commands.json')))
-  assert.deepEqual(Object.keys(manifest.commands).sort(), ['form', 'inspect', 'stock'])
+  assert.deepEqual(Object.keys(manifest.commands).sort(), ['attest', 'form', 'inspect', 'stock'])
   for (const binding of Object.values(manifest.commands)) {
     assert.equal(binding.frozen, true)
     assert.deepEqual(binding.stable_command, ['node'])
@@ -111,6 +111,26 @@ test('stock, first and revision measure the same part within each round', async 
   await assert.rejects(command('inspect', {
     role: 'motion', asset: first.asset, stock: again, forms: [first], proposals: [east],
   }), /Bound stations mismatch/)
+})
+
+test('attest binds joined measurements to the export, role and projection', async (t) => {
+  const { root, command, inspect } = await fixture(t)
+  const asset = await command('stock')
+  const checks = await inspect(asset)
+  const [east, west, motion] = checks
+  assert.equal(await command('attest', { asset, checks }), true)
+  assert.equal(await command('attest', { asset: await command('stock'), checks }), false)
+  assert.equal(await command('attest', { asset, checks: [
+    { ...east, measurement: west.measurement }, { ...west, measurement: east.measurement }, motion,
+  ] }), false)
+  assert.equal(await command('attest', { asset, checks: [
+    { ...east, summary: { ...east.summary, mounts: west.summary.mounts } }, west, motion,
+  ] }), false)
+  const path = join(root, asset.glb.path)
+  await writeFile(path, 'changed')
+  assert.equal(await command('attest', { asset, checks }), false)
+  await rm(path)
+  await assert.rejects(command('attest', { asset, checks }), /ENOENT/)
 })
 
 test('broken role, round, proposal, export and station evidence fail before publication', async (t) => {

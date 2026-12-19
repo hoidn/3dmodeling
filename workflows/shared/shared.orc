@@ -115,8 +115,10 @@
 
   (defproc assess ((job Job) (asset Asset) (stock Asset)
                    (forms List[Form]) (proposals List[Proposal])) -> Review
-    (let* ((checks (inspect_three job asset stock forms proposals)))
-      (if (agrees asset checks)
+    (let* ((checks (inspect_three job asset stock forms proposals))
+           (verified (command-result attest :argv ("node" job.script "attest")
+                       :inputs ((job job) (asset asset) (checks checks)) :returns Bool)))
+      (if (and verified (agrees asset checks))
         (let* ((results (list/map ((c checks)) c.summary)))
           (if (list/all (list/map ((r results)) r.passed))
             (let* ((answer (ask_release asset.glb checks)))

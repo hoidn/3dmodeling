@@ -38,6 +38,12 @@
         "node"
       ],
       "frozen": true
+    },
+    "attest": {
+      "stable_command": [
+        "node"
+      ],
+      "frozen": true
     }
   }
 }
