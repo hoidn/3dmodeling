@@ -136,3 +136,14 @@ For the separate live recording, confirm ChatGPT subscription login with `codex 
 On suspension inspect the actual candidate, all three measurements, question and hashes. Settle that request with the coordinating agent named as recording operator. Resume only the same root using `--no-chat --max-retries 0 --max-cost-usd 0`. Package the verified completed decision and check the moved file and downloads. For a release compare both site bounds, measured lift, chosen proposal and retained attempts with the live receipt. Match the downloaded GLB hash to the asset of all three inspector inputs and the saved four-file request. Keep a genuine hold as recorded. Claim retained paid work only from matching live evidence.
 
 Record each started attempt including interruptions, tokens by category, priced cost or unknown, any overshoot and stop reason. A refusal before dispatch adds no attempt. Pause on quota, missing login, timeout or transport failure. Preserve state, skip automatic retries and report an interruption separately without a receipt. Keep fault and scripted revision evidence in the offline records.
+
+### Trusted launch pins
+
+Checked before provider dispatch. ORC 0.4.0 from the local agent-orchestration revision `c4c5e8ca21e4547a77221a747d2a414b5b47119e`, Python 3.11.13, Node 20.19.4 and Codex CLI 0.178.0. The local launch record also binds the executable bytes.
+
+The frozen `orchestrator/providers/price_table.json` in that installation has SHA-256 `b49d1d5bb860b61455ea410b589ffe6a9497f4db8cee4170516b5d344e9af524`. Last table change at `6bdfc76e6ca2683d096587e2b1050e5e5b6eced7`. The table is dated 2026-11-11. Its notes date the `gpt-6-luna` row to 2026-11-23 and cite [OpenAI pricing](https://developers.openai.com/api/docs/pricing). We use the recorded row throughout, with no model comparison. Amounts represent priced tokens on a ChatGPT subscription.
+
+| USD per million tokens | Input | Output | Cache read | Cache write |
+| --- | ---: | ---: | ---: | ---: |
+| Report | 0.10 | 0.50 | 0.01 | 0.125 |
+| Dispatch check, or CLI-reported cost if higher | 0.20 | 0.75 | 0.02 | 0.25 |
