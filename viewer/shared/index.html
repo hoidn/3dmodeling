@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One crank for two roofs · ORC Workshop</title>
+  <!-- styles -->
+</head>
+<body>
+  <header class="mast shell">
+    <span class="wordmark"><span aria-hidden="true">✳</span> ORC WORKSHOP</span>
+    <span id="provenance"></span>
+  </header>
+  <main class="shell">
+    <header class="intro">
+      <h1>One crank for two roofs</h1>
+      <p>Two roof mounts stop the stock crank at different angles. Can one spare clear both?</p>
+    </header>
+    <div class="overview">
+      <div class="status"><strong id="decision"></strong><span id="decision-summary"></span></div>
+      <div id="downloads"><a id="receipt-download" download>Receipt JSON</a><a id="glb-download" download hidden>Released GLB</a></div>
+      <a class="jump" id="recording-jump" href="#recording">ORC recording ↓</a>
+      <p id="download-error" role="status"></p>
+    </div>
+    <div class="layout">
+      <section class="bench" aria-label="Vent comparison">
+        <div class="visitor-controls">
+          <div class="roof-switch" role="group" aria-label="Stock contact witnesses">
+            <button id="jump-east" type="button">East jam <strong id="jump-east-angle"></strong></button>
+            <button id="jump-west" type="button">West jam <strong id="jump-west-angle"></strong></button>
+          </div>
+          <div class="shape-switch" id="shapes" role="group" aria-label="Arm fitted to both roofs"></div>
+        </div>
+        <figure class="wide">
+          <figcaption class="wide-caption">
+            <div><strong id="wide-roof">East roof</strong> <span id="contact"></span></div>
+            <button type="button" id="camera">Reset camera</button>
+          </figcaption>
+          <div class="scene">
+            <canvas id="shaded" tabindex="0" role="img" aria-label="Shaded vent"
+              aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight"></canvas>
+            <canvas id="elevation" role="img" aria-label="Vent elevation along the hinge"></canvas>
+          </div>
+        </figure>
+        <div class="playback">
+          <button id="play" type="button" disabled>Play</button>
+          <div class="angle">
+            <div><label for="angle">Common angle</label><output id="pose" for="angle"></output></div>
+            <input id="angle" type="range" min="0" max="30" step="any" disabled>
+          </div>
+          <div class="lift">Rail lift <strong id="lift">—</strong><span id="measured-lift"></span></div>
+        </div>
+        <p class="pose-note" id="pose-note" role="status"></p>
+        <div class="pairs" aria-label="East and West end views at the same scale">
+          <figure class="projection" id="east-panel">
+            <figcaption><button type="button" data-roof="east">East roof</button><strong id="east-verdict"></strong></figcaption>
+            <canvas id="east-end" role="img" aria-label="East crank end view"></canvas>
+            <canvas id="east-plot" role="img" aria-label="East recorded gaps with a shared angle cursor and 3 mm minimum"></canvas>
+            <p id="east-readings"></p>
+          </figure>
+          <figure class="projection" id="west-panel">
+            <figcaption><button type="button" data-roof="west">West roof</button><strong id="west-verdict"></strong></figcaption>
+            <canvas id="west-end" role="img" aria-label="West crank end view"></canvas>
+            <canvas id="west-plot" role="img" aria-label="West recorded gaps with a shared angle cursor and 3 mm minimum"></canvas>
+            <p id="west-readings"></p>
+          </figure>
+        </div>
+        <p class="legend"><span>Solid · inner stud</span><span>Dashed · outer stud</span><span>Both profiles use the same scale.</span></p>
+      </section>
+      <section id="recording" aria-labelledby="recording-title">
+        <header class="record-head">
+          <h2 id="recording-title">The ORC recording</h2>
+          <p id="run-model"></p>
+          <a id="retained-link" href="#retained" hidden></a>
+        </header>
+        <div id="timeline" aria-label="Recorded effects and host events"></div>
+        <section id="retained" aria-labelledby="retained-title">
+          <h3 id="retained-title">Design work retained</h3>
+          <p>ORC kept the recorded designer commits and their metering across the restart.</p>
+          <div id="retained-rows"></div>
+        </section>
+        <section class="detail" aria-labelledby="detail-title">
+          <h3 id="detail-title">Evidence</h3>
+          <dl id="evidence" aria-live="polite"></dl>
+          <details id="source">
+            <summary>Workflow source <span id="source-location"></span></summary>
+            <pre id="source-scroll" tabindex="0" aria-label="Selected Workflow Lisp source"><code id="source-code"></code></pre>
+          </details>
+        </section>
+      </section>
+    </div>
+    <footer>Unsigned receipt. Preview geometry travels in this file. <span id="run-id"></span></footer>
+    <noscript>Enable JavaScript to replay the recording and download its receipt.</noscript>
+  </main>
+  <!-- data -->
+  <!-- viewer -->
+</body>
+</html>

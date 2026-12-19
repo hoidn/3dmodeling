@@ -4,6 +4,28 @@ The runnable doorway proof simplifies two public wall meshes, tests their geomet
 
 The goal is to turn a new collection of images into a textured model, a collision mesh and a browser walkthrough **without AI during compilation**. GPT-6.3 Astra can help write the tools and prepare reusable assets during development. Once installed, the compiler should run locally with no agent, model weights, MCP server or hosted service.
 
+## ORC showcase · One crank for two roofs
+
+Stop at **East jam** and **West jam**, then select the passing arm at the same angle. Play the spare open and back to see its 400 mm lift. Open the **ORC recording** to inspect the three checks of each export, the approval pause and the designer commits kept on restart. [Shared crank design](docs/design/shared-crank.md)
+
+Run the offline rehearsal from the repository root with Node 20.19.4, the pinned packages, Orchestrator 0.4.0 with its pinned price table and a local Chromium executable. See the [local CLI setup](examples/orchestration.md#run-the-orchestration-checks) and the [tested public Orchestrator revision](https://github.com/hoidn/agent-orchestration/tree/a38862e57189b3391542295fe25f39e7703dab4e).
+
+```sh
+ORCHESTRATOR_PYTHON=/path/to/venv/bin/python CHROMIUM_PATH=/path/to/chrome-headless-shell node test/shared-browser.mjs
+```
+
+You can also select the installed Python console script with `ORCHESTRATOR_CLI` or put it on PATH. Use `ORCHESTRATOR_PYTHON` if your launcher is a shell wrapper. The rehearsal uses a closed PATH with a local stand-in and synthetic metering. It prints the retained, moved **Release HTML** and **Hold HTML** paths. Open either file offline with WebGL 2 or use the elevation and two end views when WebGL is unavailable.
+
+For a live commission, use the trusted host with a ChatGPT subscription login in Codex. The provider can access that host. If selecting a CLI with an environment variable, export it for launch, resume and packaging. Run `node src/shared/record.js --live` from the repository root. The commission allows at most two gpt-6-luna calls at high effort with a 180-second timeout each. ORC checks the USD 0.25 priced-token threshold before dispatch. A running call can exceed it. [Recording plan and spending ledger](docs/plans/2026-12-18-shared-crank.md#coordinator-acceptance-and-spending-ledger)
+
+A direct hold completes without a release question. At suspension, inspect the printed candidate, three measurements, question and hashes. Set `OPERATOR` for attribution and use the printed command to settle the exact request with `RELEASE` or `HOLD`. Use the printed resume command to continue the same unchanged private recording with zero provider spend. Then package the completed recording.
+
+```sh
+node src/shared/package.js "$root"
+```
+
+Set `root` to the printed private recording root. Share only the published `index.html`. Packaging verifies the underlying evidence and preserves an earlier publication if verification fails. Holds supply only the receipt. A released GLB is downloadable while its arm is selected after the browser checks its SHA-256. The receipt is unsigned and the preview geometry is extractable from the HTML.
+
 ## ORC showcase · The Vent Workshop
 
 Can this roof vent open all the way? Replay the stock crank to its first measured strike, compare the revised arm at the same angle, then play its opening and return. The recording shows ORC's parallel Fit and Motion checks, the conditional search for a replacement arm and the checks on the revised export. Choose a command to see its result, attempt, input and artifact digests, and exact source position.

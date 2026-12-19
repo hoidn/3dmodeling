@@ -27,6 +27,10 @@ export async function packageWorkshop(directories, output) {
     receipts.push(verified.receipt)
     Object.assign(assets, verified.assets)
   }
+  await packageRecording({ receipts, assets }, output, viewer, 'vent-data', 'vent-licenses', stagePrefix)
+}
+
+export async function packageRecording(verified, output, viewer, dataId, licenseId, prefix) {
   const [template, css, notices, bundle] = await Promise.all([
     readFile(viewer('index.html'), 'utf8'),
     readFile(viewer('style.css'), 'utf8'),
@@ -41,15 +45,15 @@ export async function packageWorkshop(directories, output) {
       format: 'iife',
     }),
   ])
-  const data = JSON.stringify({ receipts, assets }).replaceAll('<', '\\u003c')
+  const data = JSON.stringify(verified).replaceAll('<', '\\u003c')
   const licenseText = notices.join('\n\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   const html = template
     .replace('<!-- styles -->', () => '<style>' + css + '</style>')
-    .replace('<!-- data -->', () => '<script id="vent-data" type="application/json">' + data + '</script>')
-    .replace('<!-- viewer -->', () => '<template id="vent-licenses">' + licenseText + '</template>\n<script>' +
+    .replace('<!-- data -->', () => '<script id="' + dataId + '" type="application/json">' + data + '</script>')
+    .replace('<!-- viewer -->', () => '<template id="' + licenseId + '">' + licenseText + '</template>\n<script>' +
       bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>')
 
-  const stage = await mkdtemp(join(dirname(output), stagePrefix))
+  const stage = await mkdtemp(join(dirname(output), prefix))
   try {
     const staged = join(stage, 'index.html')
     await writeFile(staged, html)
