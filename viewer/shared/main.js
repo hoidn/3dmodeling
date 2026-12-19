@@ -11,6 +11,7 @@ const briefs = Object.fromEntries(roofs.map((roof, index) => [roof, receipt.brie
 const reasons = {
   approved: 'Both roofs cleared. The recording operator approved the part.',
   'operator-hold': 'Both roofs cleared. The recording operator held the part.',
+  'invalid-proposal': 'The proposal failed the input checks for point count, order, coordinates or blank limits.',
   'unformable-arm': 'The submitted points could not form an arm under the workshop rules.',
   'revision-exhausted': 'The revision still failed the required clearance.',
   'motion-failed': 'Motion rejected this export.',
