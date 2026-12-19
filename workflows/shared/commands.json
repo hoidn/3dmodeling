@@ -1,0 +1,43 @@
+{
+  "$schema": "workflow-command-boundaries.v1",
+  "shared_closure": [
+    "workflows/shared/commands.json",
+    "workflows/shared/tool.mjs",
+    "src/shared/arm.js",
+    "src/shared/workspace.js",
+    "src/vent/artifacts.js",
+    "src/vent/brief.js",
+    "src/vent/build.js",
+    "src/vent/decode.js",
+    "src/vent/fit.js",
+    "src/vent/glb.js",
+    "src/vent/motion.js",
+    "src/vent/route.js",
+    "src/vent/triangles.js",
+    "src/vent/tube.js",
+    "package.json",
+    "package-lock.json",
+    "node_modules/gltf-validator",
+    "node_modules/three"
+  ],
+  "commands": {
+    "stock": {
+      "stable_command": [
+        "node"
+      ],
+      "frozen": true
+    },
+    "form": {
+      "stable_command": [
+        "node"
+      ],
+      "frozen": true
+    },
+    "inspect": {
+      "stable_command": [
+        "node"
+      ],
+      "frozen": true
+    }
+  }
+}
